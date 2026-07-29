@@ -1,0 +1,7 @@
+node_modules
+npm-debug.log
+totems.db
+.env
+.git
+.gitignore
+*.md

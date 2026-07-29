@@ -1,0 +1,10 @@
+services:
+  app:
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./:/app
+      - /app/node_modules   # evita que el node_modules del host pise el del contenedor
+    command: npm run dev

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Admin - GVAM Totems</title>
+<link rel="stylesheet" href="style.css?v=8">
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1>Administracion</h1>
+      <p class="sub">Clientes, redes y totems</p>
+    </div>
+    <div>
+      <button class="secondary" onclick="logout()">Salir</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tabbtn active" onclick="mostrarTab('clientes', this)">Clientes</button>
+    <button class="tabbtn" onclick="mostrarTab('totems', this)">Totems</button>
+    <button class="tabbtn" onclick="mostrarTab('redes', this)">Redes</button>
+    <button class="tabbtn" onclick="mostrarTab('ajustes', this)">Ajustes</button>
+  </div>
+
+  <div class="tabpanel active" id="tab-clientes">
+    <div class="card glass" style="margin-bottom:16px">
+      <div style="display:flex; justify-content:space-between; align-items:center">
+        <h3 style="margin:0">Clientes</h3>
+        <button onclick="toggleFormCliente()">+ Añadir cliente</button>
+      </div>
+      <div id="formCliente" style="display:none; margin-top:16px; padding-top:16px; border-top:1px solid #262b38">
+        <label>Nombre a mostrar</label>
+        <input id="c_display" placeholder="ej. Ayuntamiento de Avila">
+        <label>Usuario (login)</label>
+        <input id="c_user" placeholder="ej. avila">
+        <label>Contraseña</label>
+        <input id="c_pass" type="password">
+        <button onclick="crearCliente()">Crear cliente</button>
+        <div class="error" id="c_err"></div>
+      </div>
+    </div>
+    <div id="listaClientes"></div>
+  </div>
+
+  <div class="tabpanel" id="tab-totems">
+    <div class="card glass" style="margin-bottom:16px">
+      <h3 id="t_titulo">Nuevo totem</h3>
+      <label>Nombre</label>
+      <input id="t_name">
+      <label>Ubicacion (texto libre)</label>
+      <input id="t_loc">
+      <label>IP de ZeroTier (obligatoria)</label>
+      <input id="t_ip">
+      <label>Red de ZeroTier (obligatoria)</label>
+      <select id="t_network"><option value="">-- elige una red --</option></select>
+      <label>Usuario SSH</label>
+      <input id="t_user" value="Admin">
+      <label>Contraseña SSH <span id="t_pass_hint" style="display:none">(dejar en blanco para no cambiarla)</span></label>
+      <input id="t_pass" type="password">
+      <label>Cliente propietario</label>
+      <select id="t_owner"></select>
+      <div style="margin-top:8px">
+        <button id="t_submit" onclick="guardarTotem()">Crear totem</button>
+        <button class="secondary" id="t_cancelar" style="display:none" onclick="cancelarEdicionTotem()">Cancelar</button>
+      </div>
+      <div class="error" id="t_err"></div>
+    </div>
+    <div class="card glass">
+      <table id="tabla_totems"></table>
+    </div>
+  </div>
+
+  <div class="tabpanel" id="tab-redes">
+    <div class="card glass" style="margin-bottom:16px">
+      <h3>Redes de ZeroTier</h3>
+      <p class="sub">Da de alta aqui cada red antes de poder asignarla a un totem.</p>
+      <label>Nombre</label>
+      <input id="n_name" placeholder="ej. Avila Totems">
+      <label>Network ID (16 caracteres)</label>
+      <input id="n_id">
+      <label>Cliente propietario (opcional)</label>
+      <select id="n_owner"></select>
+      <button onclick="crearRed()">Añadir red</button>
+      <div class="error" id="n_err"></div>
+    </div>
+    <div class="card glass">
+      <table id="tabla_redes"></table>
+    </div>
+  </div>
+
+  <div class="tabpanel" id="tab-ajustes">
+    <div class="card glass" style="margin-bottom:16px">
+      <h3>Mi contraseña</h3>
+      <p class="sub">Cambia la contraseña de tu propia cuenta de administrador.</p>
+      <label>Contraseña actual</label>
+      <input id="mp_actual" type="password">
+      <label>Contraseña nueva</label>
+      <input id="mp_nueva" type="password">
+      <button onclick="cambiarMiPassword()">Cambiar contraseña</button>
+      <span id="mp_status" class="sub" style="margin-left:10px"></span>
+      <div class="error" id="mp_err"></div>
+    </div>
+    <div class="card glass">
+      <h3>Ajustes de ZeroTier</h3>
+      <p class="sub">Token de la API (my.zerotier.com -> Account -> API Access Tokens) y credenciales SSH por defecto al sincronizar una red.</p>
+      <label>Token de la API</label>
+      <input id="s_token" type="password" placeholder="(no se muestra si ya hay uno guardado)">
+      <label>Usuario SSH por defecto</label>
+      <input id="s_user" value="Admin">
+      <label>Contraseña SSH por defecto</label>
+      <input id="s_pass" type="password" placeholder="(no se muestra si ya hay una guardada)">
+      <button onclick="guardarAjustes()">Guardar ajustes</button>
+      <span id="s_status" class="sub" style="margin-left:10px"></span>
+      <div class="error" id="s_err"></div>
+    </div>
+  </div>
+</div>
+
+<script src="modal.js?v=8"></script>
+<script src="admin.js?v=8"></script>
+</body>
+</html>

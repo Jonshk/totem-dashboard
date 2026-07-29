@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>GVAM Totems - Acceso</title>
+<link rel="stylesheet" href="style.css?v=8">
+</head>
+<body>
+  <div class="login-box">
+    <h1>GVAM Totems</h1>
+    <p class="sub">Panel de estado y control remoto</p>
+    <div class="error" id="err"></div>
+    <label>Usuario</label>
+    <input id="username" autofocus>
+    <label>Contraseña</label>
+    <input id="password" type="password">
+    <button style="width:100%" onclick="login()">Entrar</button>
+  </div>
+
+<script>
+async function login() {
+  const err = document.getElementById('err');
+  err.textContent = '';
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  const r = await fetch('/api/login', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ username, password })
+  });
+  const data = await r.json();
+  if (!r.ok) { err.textContent = data.error || 'Error al entrar'; return; }
+  window.location.href = data.user.role === 'admin' ? 'admin.html' : 'dashboard.html';
+}
+document.getElementById('password').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+</script>
+</body>
+</html>
