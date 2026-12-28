@@ -36,13 +36,15 @@ test('device header expands named action cards; selection and details remain ind
  header().onclick();assert.equal(header().attrs['aria-expanded'],'true');assert.deepEqual(tiles().map(n=>n.dataset.actionKey),['remoto','ver_estado']);
  const row=$('devices').querySelector('.device-row');row.children[0].checked=true;row.children[0].onchange();
  assert.equal(header().attrs['aria-expanded'],'true');assert.match($('selected-count').textContent,/1 seleccionados/);
- row.children[4].onclick();assert.equal($('detail').open,true);assert.equal($('detail-title').textContent,'Equipo prueba');
- $('detail').close();
+ row.children[4].onclick();assert.equal($('detail').hidden,false);assert.equal($('overview-view').hidden,true);assert.equal($('detail-title').textContent,'Equipo prueba');
+ $('detail-tab-actions').onclick();assert.equal($('detail-pane-actions').hidden,false);assert.equal($('detail-pane-state').hidden,true);
+ $('detail-tab-history').onclick();assert.equal($('detail-pane-history').hidden,false);
+ $('close-detail').onclick();assert.equal($('detail').hidden,true);assert.equal($('overview-view').hidden,false);
  const action=tiles().find(n=>n.dataset.actionKey==='ver_estado');action.onclick();assert.equal($('confirm-dialog').open,true);$('accept-confirm').onclick();
  await new Promise(resolve=>setImmediate(resolve));
  assert.match($('devices').querySelector('.inline-result').textContent,/motivo de prueba/);
  assert.match(tiles().find(n=>n.dataset.actionKey==='ver_estado').children[2].className,/fail/);
  await polling();assert.equal(header().attrs['aria-expanded'],'true');assert.match($('devices').querySelector('.inline-result').textContent,/motivo de prueba/);
- tiles().find(n=>n.dataset.actionKey==='remoto').onclick();assert.equal(navigated,'/remote.html?id=1');assert.equal($('detail').open,false);
+ tiles().find(n=>n.dataset.actionKey==='remoto').onclick();assert.equal(navigated,'/remote.html?id=1');assert.equal($('detail').hidden,true);
  header().onclick();assert.equal(tiles().length,0);
 });

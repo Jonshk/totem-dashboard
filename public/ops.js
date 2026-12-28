@@ -36,7 +36,7 @@
   const $=id=>document.getElementById(id);
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n};
   const btn=(txt,fn,cls='secondary')=>{const n=el('button',cls,txt);n.type='button';n.onclick=fn;return n};
-  let me=null, devices=[], actions=[], selected=new Set(), activeId=null, polling=false, busy=false, historyVersion=0, confirmResolve=null, adminReady=false, expandedId=null;
+  let me=null, devices=[], actions=[], selected=new Set(), activeId=null, polling=false, busy=false, historyVersion=0, confirmResolve=null, adminReady=false, expandedId=null, detailTab='state', returnScroll=0;
   const actionStates=new Map(), inlineResults=new Map();
   const actionState=(id,key)=>actionStates.get(id)?.get(key)||'';
   function setActionState(id,key,status){if(!actionStates.has(id))actionStates.set(id,new Map());actionStates.get(id).set(key,status);}
@@ -87,7 +87,7 @@
       const wrap=el('section','group'),h=el('h3','',name);h.append(el('span','',items.length+' equipos'));const cards=el('div','cards');items.forEach(d=>cards.append(card(d)));wrap.append(h,cards);list.append(wrap);
     }
     if(!v.length){const empty=el('div','empty',devices.length?'No hay dispositivos que coincidan.':me?.role==='admin'?'Todavía no hay tótems registrados. Añade una red y tu primer equipo.':'No hay dispositivos asignados.');list.append(empty);}
-    syncSelection();if(focused)list.querySelector('[data-toggle-id="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
+    if(activeId)renderDetailActions();syncSelection();if(focused)list.querySelector('[data-toggle-id="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
   }
   function alertText(a){if(typeof a==='string')return a;return a?.message||a?.label||a?.type||a?.code||'Alerta sin descripción';}
   function renderAlerts(alerts) {
@@ -101,7 +101,7 @@
       devices=data.devices;if(expandedId&&!devices.some(d=>String(d.id)===expandedId))expandedId=null;selected=new Set([...selected].filter(id=>devices.some(d=>String(d.id)===id)));
       for(const field of ['total','online','offline','maintenance','unknown'])$(field).textContent=data.summary?.[field]??'—';
       renderDevices();renderAlerts(Array.isArray(data.alerts)?data.alerts:[]);$('last-refresh').textContent='Panel actualizado '+new Date().toLocaleTimeString('es-ES')+' (ver hora de cada equipo)';show('error','');
-      if(activeId){const detail=devices.find(d=>String(d.id)===activeId);if(!detail)$('detail').close();else{const info=$('detail-info');if(info)renderDetailInfo(detail,info);}}
+      if(activeId){const detail=devices.find(d=>String(d.id)===activeId);if(!detail)closeDetail();else{const info=$('detail-info');if(info)renderDetailInfo(detail,info);}}
     }catch(e){show('error','No se pudo actualizar: '+e.message,true);$('last-refresh').textContent='Error de actualización; los datos pueden estar desfasados.'}finally{polling=false;}
   }
   async function loadActions(){try{const data=await api('/api/ops/actions');if(!Array.isArray(data))throw Error('Lista no válida.');actions=data.filter(a=>!a.admin_only||me.role==='admin');$('actions').replaceChildren(el('option','','Elegir acción'));$('actions').firstChild.value='';for(const a of actions){const n=el('option','',a.label||a.key);n.value=a.key;$('actions').append(n)}renderDevices();}catch(e){show('result','No se pudieron cargar las acciones: '+e.message,true);}}
@@ -111,13 +111,13 @@
     if(busy||!ids.length||ids.length>10)return;const action=actions.find(a=>a.key===key);if(!action)return;
     const names=ids.map(id=>devices.find(d=>String(d.id)===id)?.name||id).join(', ');
     if(!await ask('Ejecutar «'+action.label+'» en '+ids.length+' dispositivo(s): '+names+'.'+(action.destructive?' Esta operación puede interrumpir su funcionamiento.':'')))return;
-    if(busy)return;busy=true;for(const id of ids){setActionState(id,key,'pending');inlineResults.set(id,{message:'Ejecutando '+action.label+'…',error:false});}renderDevices();if(target!=='inline')show(target,'Ejecutando…');
+    if(busy)return;busy=true;for(const id of ids){setActionState(id,key,'pending');inlineResults.set(id,{message:'Ejecutando '+action.label+'…',error:false});}renderDevices();if(target!=='inline'&&(target!=='detail-error'||activeId===ids[0]))show(target,'Ejecutando…');
     try{const data=await api('/api/ops/bulk',{ids,action:key,confirmed:true});if(!Array.isArray(data.results))throw Error('Respuesta sin resultados.');
       const lines=data.results.map(r=>(r.ok?'✓ ':'✕ ')+(devices.find(d=>String(d.id)===String(r.id))?.name||r.id)+': '+(r.ok?(r.output||'Completado'):[r.error||'Error',r.detail].filter(Boolean).join('\n')));
       for(const id of ids){const r=data.results.find(x=>String(x.id)===id);setActionState(id,key,r?.ok?'ok':'fail');inlineResults.set(id,{message:r?(r.ok?'✓ '+(r.output||'Completado'):'✕ '+[r.error||'Error',r.detail].filter(Boolean).join('\n')):'Sin resultado',error:!r?.ok});}
-      if(target!=='inline')show(target,lines.join('\n')||'Sin resultados',data.results.some(r=>!r.ok));renderDevices();
+      if(target!=='inline'&&(target!=='detail-error'||activeId===ids[0]))show(target,lines.join('\n')||'Sin resultados',data.results.some(r=>!r.ok));renderDevices();
       if(activeId)loadHistory('detail-history',activeId);await loadOverview();
-    }catch(e){for(const id of ids){setActionState(id,key,'fail');inlineResults.set(id,{message:'No se pudo ejecutar: '+e.message,error:true});}if(target!=='inline')show(target,'No se pudo ejecutar: '+e.message,true);}finally{busy=false;renderDevices();}
+    }catch(e){for(const id of ids){setActionState(id,key,'fail');inlineResults.set(id,{message:'No se pudo ejecutar: '+e.message,error:true});}if(target!=='inline'&&(target!=='detail-error'||activeId===ids[0]))show(target,'No se pudo ejecutar: '+e.message,true);}finally{busy=false;renderDevices();}
   }
   async function loadHistory(container,id){
     const box=$(container);box.replaceChildren(el('p','','Cargando historial…'));const marker=++historyVersion;box.dataset.request=String(marker);
@@ -129,24 +129,64 @@
   function openRemote(id){
     location.assign('/remote.html?id='+encodeURIComponent(id));
   }
-  function openDetail(id){const d=devices.find(x=>String(x.id)===id);if(!d)return;activeId=id;$('detail-title').textContent=d.name||'Tótem '+id;$('detail-sub').textContent=[d.ip,d.client,d.location,d.network].filter(Boolean).join(' · ');show('detail-error','');renderDetail(d);$('detail').showModal();loadHistory('detail-history',id);}
-  function renderDetailInfo(d,info){info.replaceChildren(badge(deviceState(d)),services(d),metrics(d,true),el('p','','Última respuesta: '+date(d.lastSeen)+' · Última comprobación: '+date(d.checkedAt)));if(d.telemetryError)info.append(el('div','notice','SSH en línea · '+d.telemetryError));else if(d.metricsLimited)info.append(el('div','notice','Consulta básica: WMI no está disponible con esta cuenta. Las métricas sin permiso aparecen como desconocidas.'));if(d.ssh?.error)info.append(el('div','notice error','SSH: '+d.ssh.error+(d.ssh.retryAfter?' · Próxima comprobación: '+date(d.ssh.retryAfter):'')));if(Array.isArray(d.alerts))for(const a of d.alerts)info.append(el('div','alert',alertText(a)));}
-  function renderDetail(d) {
-    const id=String(d.id),body=$('detail-body');body.replaceChildren();const info=el('div');info.id='detail-info';renderDetailInfo(d,info);body.append(info);
-    const controls=el('div','detail-actions');controls.append(btn('🖥 Abrir control remoto',()=>openRemote(id),''));
-    controls.append(btn(d.maintenance?'Salir de mantenimiento':'Activar mantenimiento',async()=>{if(busy)return;if(!await ask((d.maintenance?'Desactivar':'Activar')+' el modo de mantenimiento de '+(d.name||id)+'?'))return;
-      if(busy)return;busy=true;try{await api('/api/ops/totems/'+encodeURIComponent(id)+'/maintenance',{enabled:!d.maintenance});await loadOverview();const latest=devices.find(x=>String(x.id)===id);if(latest&&activeId===id){renderDetail(latest);loadHistory('detail-history',id);show('detail-error','Estado de mantenimiento actualizado.');}}catch(e){show('detail-error',e.message,true)}finally{busy=false;syncSelection();}}));
-    if(actions.length){const actionSelect=el('select');actionSelect.setAttribute('aria-label','Acción individual');actionSelect.style.width='auto';for(const a of actions){const o=el('option','',a.label||a.key);o.value=a.key;actionSelect.append(o)}controls.append(actionSelect,btn('Ejecutar acción',()=>bulk([id],actionSelect.value,'detail-error')));}
-    body.append(controls);
-    if(me.role==='admin'){
-      if(adminReady)controls.append(btn('Editar equipo',()=>{$('detail').close();switchOpsView('totems');window.GTotemsManagement.editTotem(id);}));
-      const form=el('form','install-form');form.hidden=true;form.autocomplete='off';form.append(el('h3','','Instalar TightVNC por SSH'),el('p','','Solo para equipos autorizados. Se requieren dos contraseñas distintas de 8 caracteres alfanuméricos.'));
-      function field(title){const l=el('label','',title),i=el('input');i.type='password';i.autocomplete='new-password';i.required=true;i.pattern='[A-Za-z0-9]{8}';i.maxLength=8;l.append(i);form.append(l);return i;}
-      const vnc=field('Contraseña VNC'),admin=field('Contraseña de administración VNC'),send=el('button','danger','Instalar');send.type='submit';form.append(send,btn('Cancelar',()=>{form.reset();form.hidden=true;}));body.append(btn('Instalar VNC',()=>{form.hidden=!form.hidden;form.reset();}),form);
-      form.onsubmit=async e=>{e.preventDefault();if(busy)return;if(vnc.value===admin.value){show('detail-error','Las contraseñas deben ser distintas.',true);return;}if(!await ask('Instalar TightVNC en '+(d.name||id)+' mediante SSH?')){form.reset();return;}
-        if(busy){form.reset();return;}busy=true;send.disabled=true;const data={vncPassword:vnc.value,adminPassword:admin.value,confirmed:true};form.reset();show('detail-error','Instalando TightVNC…');
-        try{const r=await api('/api/ops/totems/'+encodeURIComponent(id)+'/install-vnc',data);show('detail-error',r.message||'Operación completada.');form.hidden=true;await loadOverview();loadHistory('detail-history',id);}catch(e){show('detail-error',e.message,true);}finally{data.vncPassword='';data.adminPassword='';busy=false;send.disabled=false;syncSelection();}};
+  function selectDetailTab(tab){
+    if(tab==='config'&&me.role!=='admin')tab='state';
+    detailTab=tab;
+    for(const name of ['state','actions','config','history']){
+      const current=name===tab;const b=$('detail-tab-'+name);b.classList.toggle('active',current);b.setAttribute('aria-current',current?'page':'false');$('detail-pane-'+name).hidden=!current;
     }
+    $('detail-tab-config').hidden=me.role!=='admin';
+    if(tab==='history'&&activeId)loadHistory('detail-history',activeId);
+  }
+  function openDetail(id){
+    const d=devices.find(x=>String(x.id)===id);if(!d)return;
+    returnScroll=typeof window.scrollY==='number'?window.scrollY:0;activeId=id;
+    $('detail-title').textContent=d.name||'Tótem '+id;$('detail-sub').textContent=[d.ip,d.client,d.location,d.network].filter(Boolean).join(' · ');
+    $('overview-view').hidden=true;$('admin-panels').hidden=true;$('main-header').hidden=true;$('detail').hidden=false;
+    document.body?.classList.toggle('detail-mode',true);show('detail-error','');renderDetail(d);selectDetailTab('state');window.scrollTo?.(0,0);
+  }
+  function closeDetail(){
+    activeId=null;$('detail').hidden=true;$('main-header').hidden=false;$('overview-view').hidden=false;
+    document.body?.classList.toggle('detail-mode',false);$('detail-config').replaceChildren();$('detail-commands').replaceChildren();show('detail-error','');
+    window.scrollTo?.(0,returnScroll);
+  }
+  function renderDetailInfo(d,info){
+    $('detail-header-status').replaceChildren(badge(deviceState(d)));
+    const stats=el('div','detail-stats');const m=d.metrics||{};
+    stats.append(metric('CPU',measure(m.cpuPct,'%')),metric('RAM',measure(m.ramPct,'%')),metric('Disco libre',measure(m.diskFreePct,'%')),metric('Temperatura',measure(m.temperatureC,' °C')),metric('Tiempo activo',uptime(m.uptimeSeconds)),metric('Latencia SSH',measure(d.ssh?.latencyMs,' ms')),metric('Disco libre (GB)',measure(m.diskFreeGB,' GB')),metric('Último arranque',date(m.lastBoot)));
+    const serviceBox=el('div','detail-service-box');serviceBox.append(el('h3','','Servicios del equipo'),services(d));
+    const time=el('div','detail-time');time.append(metric('Última respuesta',date(d.lastSeen)),metric('Última comprobación',date(d.checkedAt)));
+    info.replaceChildren(serviceBox,stats,time);
+    if(d.telemetryError)info.append(el('div','notice','SSH en línea · '+d.telemetryError));else if(d.metricsLimited)info.append(el('div','notice','Consulta básica: WMI no está disponible con esta cuenta. Las métricas sin permiso aparecen como desconocidas.'));
+    if(d.ssh?.error)info.append(el('div','notice error','SSH: '+d.ssh.error+(d.ssh.retryAfter?' · Próxima comprobación: '+date(d.ssh.retryAfter):'')));
+    if(Array.isArray(d.alerts))for(const a of d.alerts)info.append(el('div','alert',alertText(a)));
+  }
+  function renderDetailActions(){
+    const d=devices.find(x=>String(x.id)===activeId);if(!d)return;
+    const id=String(d.id),body=$('detail-commands'),grid=el('div','action-grid');
+    for(const a of window.GTotemsActions.ordered([{key:'remoto',label:'Abrir control remoto'},...actions])){
+      grid.append(window.GTotemsActions.tile(a,()=>a.key==='remoto'?openRemote(id):bulk([id],a.key,'detail-error'),actionState(id,a.key),busy&&a.key!=='remoto'));
+    }
+    const bar=el('div','detail-maintenance');bar.append(el('p','',d.maintenance?'Modo de mantenimiento activo.':'Equipo en funcionamiento normal.'),btn(d.maintenance?'Salir de mantenimiento':'Activar mantenimiento',async()=>{if(busy)return;
+      if(!await ask((d.maintenance?'Desactivar':'Activar')+' el modo de mantenimiento de '+(d.name||id)+'?'))return;
+      if(busy)return;busy=true;try{await api('/api/ops/totems/'+encodeURIComponent(id)+'/maintenance',{enabled:!d.maintenance});await loadOverview();if(activeId===id){renderDetailActions();show('detail-error','Estado de mantenimiento actualizado.');}}catch(e){if(activeId===id)show('detail-error',e.message,true)}finally{busy=false;renderDevices();}
+    }));body.replaceChildren(grid,bar);
+  }
+  function renderDetail(d) {
+    const id=String(d.id),config=$('detail-config');config.replaceChildren();renderDetailInfo(d,$('detail-info'));renderDetailActions();
+    if(me.role!=='admin')return;
+    const deviceBox=el('div','detail-config-card');const deviceIntro=el('div');deviceIntro.append(el('h3','','Configuración SSH'),el('p','','Dirección, red y credenciales del equipo.'));
+    deviceBox.append(deviceIntro);
+    if(adminReady)deviceBox.append(btn('Editar equipo',()=>{closeDetail();switchOpsView('totems');window.GTotemsManagement.editTotem(id);}));
+    const vncBox=el('div','detail-config-card');const intro=el('div');intro.append(el('h3','','TightVNC Server'),el('p','','Instalación segura por SSH, sin abrir el puerto VNC al exterior.'));
+    vncBox.append(intro,btn('Instalar VNC',()=>{form.hidden=!form.hidden;form.reset();}));
+    const form=el('form','install-form');form.hidden=true;form.autocomplete='off';form.append(el('h3','','Instalar TightVNC'),el('p','','Dos contraseñas distintas de 8 letras o números. No es necesario reiniciar.'));
+    const fields=el('div','install-fields'),eyeFields=[];form.onreset=()=>{for(const {input,eye} of eyeFields){input.type='password';eye.setAttribute('aria-pressed','false');eye.setAttribute('aria-label','Mostrar contraseña');}};
+    function field(title){const l=el('label','',title),wrap=el('span','install-password'),i=el('input');i.type='password';i.autocomplete='new-password';i.required=true;i.pattern='[A-Za-z0-9]{8}';i.maxLength=8;const eye=btn('',()=>{const visible=i.type==='password';i.type=visible?'text':'password';eye.setAttribute('aria-pressed',String(visible));eye.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');},'password-eye');eye.setAttribute('aria-label','Mostrar contraseña');eye.setAttribute('aria-pressed','false');eye.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>';eyeFields.push({input:i,eye});wrap.append(i,eye);l.append(wrap);fields.append(l);return i;}
+    const vnc=field('Contraseña VNC'),admin=field('Contraseña de administración VNC'),send=el('button','','Instalar');send.type='submit';const foot=el('div','dialog-actions');foot.append(btn('Cancelar',()=>{form.reset();form.hidden=true;}),send);form.append(fields,foot);config.append(deviceBox,vncBox,form);
+    form.onsubmit=async e=>{e.preventDefault();if(busy)return;if(vnc.value===admin.value){show('detail-error','Las contraseñas deben ser distintas.',true);return;}if(!await ask('Instalar TightVNC en '+(d.name||id)+' mediante SSH?')){form.reset();return;}
+      if(busy){form.reset();return;}busy=true;send.disabled=true;const data={vncPassword:vnc.value,adminPassword:admin.value,confirmed:true};form.reset();show('detail-error','Instalando TightVNC…');
+      try{const r=await api('/api/ops/totems/'+encodeURIComponent(id)+'/install-vnc',data);if(activeId===id){show('detail-error',r.message||'Operación completada.');form.hidden=true;}await loadOverview();if(activeId===id)loadHistory('detail-history',id);}catch(e){if(activeId===id)show('detail-error',e.message,true);}finally{data.vncPassword='';data.adminPassword='';busy=false;send.disabled=false;renderDevices();}};
   }
   function switchOpsView(view){
     if(me?.role!=='admin'||!adminReady)return;
@@ -177,8 +217,10 @@
   $('execute-bulk').onclick=()=>bulk([...selected],$('actions').value);
   $('refresh').onclick=async()=>{$('refresh').disabled=true;try{await api('/api/ops/refresh',{});await loadOverview();}catch(e){show('error','No se pudo solicitar la actualización: '+e.message,true);}finally{$('refresh').disabled=false;}};
   $('history-all').onclick=()=>{$('history-dialog').showModal();loadHistory('history-body');};
-  $('close-history').onclick=()=>$('history-dialog').close();$('close-detail').onclick=()=>$('detail').close();
-  $('detail').addEventListener('close',()=>{activeId=null;$('detail-body').replaceChildren();});
+  $('close-history').onclick=()=>$('history-dialog').close();$('close-detail').onclick=closeDetail;
+  for(const tab of ['state','actions','config','history'])$('detail-tab-'+tab).onclick=()=>selectDetailTab(tab);
+  $('detail-reload-history').onclick=()=>{if(activeId)loadHistory('detail-history',activeId);};
+  $('detail-refresh').onclick=async()=>{const b=$('detail-refresh');b.disabled=true;try{await api('/api/ops/refresh',{});await loadOverview();}catch(e){show('detail-error',e.message,true);}finally{b.disabled=false;}};
   $('cancel-confirm').onclick=()=>resolveConfirm(false);$('accept-confirm').onclick=()=>resolveConfirm(true);$('confirm-dialog').addEventListener('cancel',e=>{e.preventDefault();resolveConfirm(false);});
   (async()=>{try{me=await api('/api/me');if(!['admin','technician'].includes(me.role))throw Error('Esta vista solo está disponible para personal autorizado.');$('account').textContent=me.display_name||me.username||'Usuario';$('account-role').textContent=me.role==='admin'?'Administrador':'Técnico';$('account-avatar').textContent=(me.display_name||me.username||'GV').slice(0,2).toUpperCase();$('tech-nav').hidden=me.role!=='technician';$('main').hidden=false;if(typeof location!=='undefined'){const requested=new URLSearchParams(location.search).get('device');if(requested&&/^\d+$/.test(requested))expandedId=requested;}await Promise.all([loadOverview(),loadActions(),setupAdmin().catch(e=>show('ops-admin-error','No se pudo cargar la gestión: '+e.message,true))]);setInterval(loadOverview,8000);}
   catch(e){$('access-error').hidden=false;$('access-error').textContent=e.message;const l=el('a','',' Volver al acceso');l.href='/';$('access-error').append(l);}})();

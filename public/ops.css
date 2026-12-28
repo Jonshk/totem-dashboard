@@ -41,3 +41,22 @@ input,select{width:100%;margin-top:5px;padding:8px 11px;color:var(--ink);backgro
 .inline-result{margin-bottom:0;font-family:ui-monospace,Consolas,monospace;font-size:12px;max-height:300px;overflow:auto}
 @media(min-width:1450px){.action-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:760px){.device-row{gap:7px;flex-wrap:wrap}.device-toggle{flex:1 1 58%}.device-checked{display:none}.device-row>.secondary{font-size:11px}.device-chevron{font-size:15px!important}.device-action-panel{padding:10px}.action-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Device details: a real workspace, rather than a scrolling modal. */
+.detail-mode .app-shell{grid-template-columns:minmax(0,1fr);gap:0}.detail-mode .sidebar{display:none}.detail-page{display:flex;flex-direction:column;gap:14px;min-width:0}
+.device-detail-header{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:17px 22px;box-shadow:var(--shadow)}
+.detail-title-block{display:flex;align-items:center;gap:16px;min-width:0}.detail-title-block h1{overflow-wrap:anywhere}.detail-title-block p{font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+.detail-nav{display:flex;gap:6px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:var(--shadow)}
+.detail-nav button{background:transparent;color:var(--muted);font-weight:550;padding:9px 16px}.detail-nav button.active{background:var(--accent);color:var(--accent-text);font-weight:700}.detail-nav button:hover:not(.active){background:var(--panel)}
+.detail-page-content{display:flex;flex-direction:column;gap:12px;min-width:0}.detail-page-content>.notice{margin:0;max-height:300px;overflow:auto;white-space:pre-wrap}
+.detail-surface{padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+.detail-section-title{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}.detail-section-title p{font-size:12px;margin-top:3px}
+.detail-service-box,.detail-time,.detail-config-card,.detail-maintenance{border:1px solid var(--stroke);border-radius:10px;padding:14px;background:var(--panel)}
+.detail-service-box .services{border:0;padding:9px 0 0}.detail-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.detail-stats .metric{display:flex;flex-direction:column;justify-content:center;min-height:87px;gap:6px;padding:14px 16px;border:1px solid var(--stroke);border-radius:10px;background:var(--panel);overflow-wrap:anywhere}.detail-stats .metric b{font-size:22px;line-height:1.15;letter-spacing:-.02em}
+.detail-time{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.detail-config-card,.detail-maintenance{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.detail-config-card p,.detail-maintenance p{font-size:12px;margin-top:4px}.detail-maintenance{margin:15px 0 0}
+.detail-surface .install-form{border:1px solid var(--stroke);margin-top:12px;padding:18px}.install-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px}.install-password{position:relative;display:block}.install-password input{padding-right:42px}
+.install-password .password-eye{position:absolute;right:5px;top:50%;transform:translateY(-42%);height:32px;width:32px;display:grid;place-items:center;background:transparent;color:var(--muted);padding:5px;border:0}.password-eye svg{height:20px;width:20px}.password-eye[aria-pressed=true]{color:var(--accent)}.password-eye:hover:not(:disabled){background:var(--accent-soft)}
+@media(max-width:850px){.detail-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.detail-title-block{flex-wrap:wrap;gap:9px}.device-detail-header,.detail-surface{padding:14px}.install-fields{grid-template-columns:1fr}}
+@media(max-width:480px){.device-detail-header{padding:10px}.detail-nav button{padding:8px 10px}.detail-stats .metric{padding:12px;min-height:76px}.detail-stats .metric b{font-size:17px}.detail-config-card,.detail-maintenance{align-items:flex-start;flex-direction:column}}

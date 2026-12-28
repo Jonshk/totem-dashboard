@@ -98,3 +98,13 @@ test('successful authenticated command informs monitor even when WMI reports a c
  const g=fixture('admin',{monitor,noPin:true});
  await g.request('POST','/api/ops/bulk',{ids:[1],action:'ver_estado'});assert.deepEqual(notes,[1]);
 });
+test('installer command fits Windows cmdline limit and retains phase-specific failure reporting',async()=>{
+ const cmd=installCommand('Test1234','Test5678');
+ assert.ok(cmd.length<8000, 'Must leave room for cmd.exe wrapper within 8191 character limit');
+ const f=fixture('admin',{result:{code:26,stdout:'GVAM_DOWNLOAD'}});
+ const r=await f.request('POST','/api/ops/totems/:id/install-vnc',{vncPassword:'Test1234',adminPassword:'Test5678',confirmed:true},{id:'1'});
+ assert.equal(r.status,409);assert.match(r.json.message,/descargar el instalador oficial/);
+ const n=fixture('admin',{result:{code:1,stdout:'',stderr:'private'}});
+ const bad=await n.request('POST','/api/ops/totems/:id/install-vnc',{vncPassword:'Test1234',adminPassword:'Test5678',confirmed:true},{id:'1'});
+ assert.match(bad.json.message,/código 1/);assert.doesNotMatch(JSON.stringify(bad),/private/);
+});

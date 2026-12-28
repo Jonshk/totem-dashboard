@@ -44,47 +44,53 @@ $ProgressPreference='SilentlyContinue'
 $msi=$null
 $mutex=$null
 $locked=$false
-$installed=$false
+$made=$false
+$phase='GVAM_FAILED'
 try {
- if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Output 'GVAM_ADMIN_REQUIRED'; exit 21 }
+ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { 'GVAM_ADMIN_REQUIRED'; exit 21 }
  $mutex=New-Object System.Threading.Mutex($false,'Global\\GVAM-TightVNC-Pilot-Install')
  $locked=$mutex.WaitOne(0)
- if (-not $locked) { Write-Output 'GVAM_BUSY'; exit 22 }
- if (Get-Service tvnserver -ErrorAction SilentlyContinue) { Write-Output 'GVAM_EXISTS'; exit 23 }
+ if (-not $locked) { 'GVAM_BUSY'; exit 22 }
+ if (Get-Service tvnserver -EA 0) { 'GVAM_EXISTS'; exit 23 }
  $arch=(Get-CimInstance Win32_Processor | Select-Object -First 1).Architecture
- if ($arch -eq 9) { $bits='64' } elseif ($arch -eq 0) { $bits='32' } else { Write-Output 'GVAM_ARCH'; exit 24 }
- if (-not ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT)) { Write-Output 'GVAM_ARCH'; exit 24 }
+ if ($arch -eq 9) { $bits='64' } elseif ($arch -eq 0) { $bits='32' } else { 'GVAM_ARCH'; exit 24 }
+ if (-not ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT)) { 'GVAM_ARCH'; exit 24 }
  if (-not [Environment]::Is64BitOperatingSystem) { $bits='32' }
  $msi=Join-Path ([System.IO.Path]::GetTempPath()) ('gvam-vnc-'+[Guid]::NewGuid().ToString()+'.msi')
+ $phase='GVAM_DOWNLOAD'
  Invoke-WebRequest -UseBasicParsing -Uri ('https://www.tightvnc.com/download/2.8.91/tightvnc-2.8.91-gpl-setup-'+$bits+'bit.msi') -OutFile $msi
+ $phase='GVAM_SIGNATURE'
  $sig=Get-AuthenticodeSignature -FilePath $msi
- if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(?i)(^|,\\s*)O=(OOO )?GlavSoft(,|$)') { Write-Output 'GVAM_SIGNATURE'; exit 25 }
- if (Get-Service tvnserver -ErrorAction SilentlyContinue) { Write-Output 'GVAM_EXISTS'; exit 23 }
+ if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(?i)(^|,\\s*)O=(OOO )?GlavSoft(,|$)') { 'GVAM_SIGNATURE'; exit 25 }
+ if (Get-Service tvnserver -EA 0) { 'GVAM_EXISTS'; exit 23 }
  $a='/i "'+$msi+'" /quiet /norestart ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1 SERVER_ADD_FIREWALL_EXCEPTION=0 SERVER_ALLOW_SAS=0 SET_ALLOWLOOPBACK=1 VALUE_OF_ALLOWLOOPBACK=1 SET_LOOPBACKONLY=1 VALUE_OF_LOOPBACKONLY=1 SET_ACCEPTHTTPCONNECTIONS=1 VALUE_OF_ACCEPTHTTPCONNECTIONS=0 SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=1 SET_PASSWORD=1 VALUE_OF_PASSWORD=${vnc} SET_USECONTROLAUTHENTICATION=1 VALUE_OF_USECONTROLAUTHENTICATION=1 SET_CONTROLPASSWORD=1 VALUE_OF_CONTROLPASSWORD=${admin} SET_DISCONNECTACTION=1 VALUE_OF_DISCONNECTACTION=0'
- $installed=$true
+ $phase='GVAM_MSI'
+ $made=$true
  $p=Start-Process msiexec.exe -ArgumentList $a -Wait -PassThru
  $a=$null
  if ($p.ExitCode -notin @(0,3010)) { throw 'MSI' }
+ $phase='GVAM_POLICY'
  $k=Get-ItemProperty 'HKLM:\\SOFTWARE\\TightVNC\\Server'
  if ($k.LoopbackOnly -ne 1 -or $k.AllowLoopback -ne 1 -or $k.UseVncAuthentication -ne 1 -or $k.UseControlAuthentication -ne 1 -or $k.AcceptHttpConnections -ne 0) { throw 'Policy' }
+ $phase='GVAM_SERVICE'
  Set-Service tvnserver -StartupType Automatic
  Start-Service tvnserver
  if ((Get-Service tvnserver).Status -ne 'Running') { throw 'Service' }
- Write-Output 'GVAM_OK'
+ 'GVAM_OK'
  exit 0
 } catch {
- if ($installed -and (Get-Service tvnserver -ErrorAction SilentlyContinue)) {
-   Stop-Service tvnserver -Force -ErrorAction SilentlyContinue
-   Set-Service tvnserver -StartupType Disabled -ErrorAction SilentlyContinue
+ if ($made -and (Get-Service tvnserver -EA 0)) {
+   Stop-Service tvnserver -Force -EA 0
+   Set-Service tvnserver -StartupType Disabled -EA 0
  }
- Write-Output 'GVAM_FAILED'
+ $phase
  exit 26
 } finally {
- if ($msi -and (Test-Path -LiteralPath $msi)) { Remove-Item -LiteralPath $msi -Force -ErrorAction SilentlyContinue }
+ if ($msi -and (Test-Path -LiteralPath $msi)) { Remove-Item -LiteralPath $msi -Force -EA 0 }
  if ($locked) { $mutex.ReleaseMutex() }
  if ($mutex) { $mutex.Dispose() }
 }
-`);
+`.trim().split('\n').map(l=>l.trim()).join('\n'));
 }
 
 const INSTALL_ERRORS={
@@ -93,7 +99,11 @@ const INSTALL_ERRORS={
  GVAM_EXISTS:'TightVNC ya existe; no se modificó.',
  GVAM_ARCH:'Windows o arquitectura no compatible.',
  GVAM_SIGNATURE:'Firma del instalador no válida; se canceló.',
- GVAM_FAILED:'No se pudo completar o verificar el instalador. Revisar el equipo antes de repetir.',
+ GVAM_FAILED:'No se completaron las comprobaciones previas. Revisar el equipo antes de repetir.',
+ GVAM_DOWNLOAD:'No se pudo descargar el instalador oficial desde el tótem.',
+ GVAM_MSI:'Windows Installer devolvió un error; revisar si el servicio quedó instalado antes de repetir.',
+ GVAM_POLICY:'No se pudo verificar la configuración segura de TightVNC. Revisar el servicio antes de repetir.',
+ GVAM_SERVICE:'No se pudo iniciar o verificar el servicio TightVNC. Revisar antes de repetir.',
 };
 function withTimeout(p,ms) {
  let timer;
@@ -170,7 +180,7 @@ function installActions({app,pool,requireOperator,requireAdmin,sshOptions,audit,
      const r=await execute(t,installCommand(vncPassword,adminPassword),180000);
      const marker=String(r.stdout||'').trim().split(/\r?\n/).pop();
      ok=r.code===0&&marker==='GVAM_OK';
-     message=ok?'TightVNC Server instalado y verificado, con acceso solo local por túnel SSH.':INSTALL_ERRORS[marker]||'Instalación no confirmada; revisar antes de repetir.';
+     message=ok?'TightVNC Server instalado y verificado, con acceso solo local por túnel SSH.':INSTALL_ERRORS[marker]||'Instalación no confirmada (código '+(r.code??'sin salida')+'); revisar el servicio antes de repetir.';
     } catch {message='Instalación no confirmada (SSH o identidad no disponible); revisar antes de repetir.';}
     await safeAudit(u,t,'install_vnc',ok,message);
     res.status(ok?200:409).json({ok,message,error:ok?null:message});
