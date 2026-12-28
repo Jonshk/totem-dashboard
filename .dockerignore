@@ -5,3 +5,7 @@ totems.db
 .git
 .gitignore
 *.md
+
+.pilot-db/
+.pilot-vault-key
+.pilot-admin-hash*

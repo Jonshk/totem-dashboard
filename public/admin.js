@@ -15,6 +15,14 @@ var TOTEMS_CACHE = [];
 var REDES_CACHE = [];
 var ACCIONES_CACHE = [];
 var REMOTE_PILOT = false;
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function mostrarMetodoSSH() {
+  var key=document.getElementById('t_auth').value==='key';
+  document.getElementById('ssh-key-fields').hidden=!REMOTE_PILOT||!key;
+  document.getElementById('pass-label').hidden=REMOTE_PILOT&&key;
+  document.getElementById('t_pass').hidden=REMOTE_PILOT&&key;
+}
+
 function abrirControlRemoto(id) { window.open("/remote.html?id=" + Number(id), "_blank", "noopener"); }
 var editandoTotemId = null;
 var clienteAbierto = null;
@@ -40,6 +48,11 @@ async function init() {
   if (!me || me.role !== 'admin') { window.location.href = 'index.html'; return; }
   ACCIONES_CACHE = await fetch('/api/acciones').then(function(r){ return r.json(); });
   REMOTE_PILOT = await fetch('/api/admin/remote-pilot').then(function(r){return r.ok ? r.json() : {};}).then(function(x){return !!x.enabled;}).catch(function(){return false;});
+  if(REMOTE_PILOT){
+    document.getElementById('ops-link').style.display='inline';
+    ['role-label','c_role','ssh-methods','tech-fields'].forEach(function(id){document.getElementById(id).hidden=false;});
+    mostrarMetodoSSH();
+  }
   await refrescarRedes();
   await refrescarClientes();
   await refrescarTotems();
@@ -55,9 +68,10 @@ function toggleFormCliente() {
 async function refrescarClientes() {
   CLIENTES = await fetch('/api/admin/clientes').then(function(r){ return r.json(); });
   var opciones = '<option value="">(sin asignar - solo lo ve el admin)</option>' +
-    CLIENTES.map(function(c){ return '<option value="' + c.id + '">' + c.display_name + ' (' + c.username + ')</option>'; }).join('');
+    CLIENTES.filter(function(c){return c.role!=='technician';}).map(function(c){ return '<option value="' + c.id + '">' + esc(c.display_name) + ' (' + esc(c.username) + ')</option>'; }).join('');
   document.getElementById('t_owner').innerHTML = opciones;
   document.getElementById('n_owner').innerHTML = opciones;
+  document.getElementById('t_technician').innerHTML='<option value="">(sin asignar)</option>'+CLIENTES.filter(function(c){return c.role==='technician';}).map(function(c){return '<option value="'+c.id+'">'+esc(c.display_name)+'</option>';}).join('');
   pintarListaClientes();
 }
 
@@ -68,7 +82,7 @@ function pintarListaClientes() {
     return;
   }
   cont.innerHTML = CLIENTES.map(function(c) {
-    var sus = TOTEMS_CACHE.filter(function(t){ return t.owner_client_id === c.id; });
+    var sus = TOTEMS_CACHE.filter(function(t){ return c.role==='technician'?t.technician_id===c.id:t.owner_client_id===c.id; });
     var abierto = clienteAbierto === c.id;
     var editando = clienteEditando === c.id;
     var filas = sus.length === 0
@@ -77,8 +91,8 @@ function pintarListaClientes() {
 
     var formEdicion = !editando ? '' :
       '<div style="margin:0 0 14px" onclick="event.stopPropagation()">' +
-        '<label>Nombre a mostrar</label><input id="ec_display_' + c.id + '" value="' + c.display_name + '">' +
-        '<label>Usuario (login)</label><input id="ec_user_' + c.id + '" value="' + c.username + '">' +
+        '<label>Nombre a mostrar</label><input id="ec_display_' + c.id + '" value="' + esc(c.display_name) + '">' +
+        '<label>Usuario (login)</label><input id="ec_user_' + c.id + '" value="' + esc(c.username) + '">' +
         '<label>Nueva contraseña (dejar en blanco para no cambiarla)</label><input id="ec_pass_' + c.id + '" type="password">' +
         '<button onclick="guardarEdicionCliente(' + c.id + ')">Guardar</button> ' +
         '<button class="secondary" onclick="clienteEditando=null; pintarListaClientes()">Cancelar</button>' +
@@ -87,7 +101,7 @@ function pintarListaClientes() {
 
     return '<div class="card glass client-card">' +
       '<div class="client-row" onclick="toggleCliente(' + c.id + ')">' +
-        '<div><div class="name">' + c.display_name + '</div><div class="meta">usuario: ' + c.username + ' - ' + sus.length + ' totem(s)</div></div>' +
+        '<div><div class="name">' + esc(c.display_name) + '</div><div class="meta">usuario: ' + esc(c.username) + ' - ' + (c.role==='technician'?'Técnico':'Cliente') + ' - ' + sus.length + ' totem(s)</div></div>' +
         '<div style="display:flex; gap:8px; align-items:center">' +
           '<button class="secondary" onclick="event.stopPropagation(); clienteEditando=(clienteEditando===' + c.id + '?null:' + c.id + '); clienteAbierto=' + c.id + '; pintarListaClientes()">Editar</button>' +
           '<button class="danger" onclick="event.stopPropagation(); borrarCliente(' + c.id + ')">Borrar</button>' +
@@ -97,7 +111,7 @@ function pintarListaClientes() {
       '<div class="client-body ' + (abierto ? 'open' : '') + '">' +
         formEdicion +
         filas +
-        '<button class="secondary" style="margin-top:6px" onclick="event.stopPropagation(); nuevoTotemParaCliente(' + c.id + ')">+ Nuevo totem para este cliente</button>' +
+        (c.role==='technician'?'':'<button class="secondary" style="margin-top:6px" onclick="event.stopPropagation(); nuevoTotemParaCliente(' + c.id + ')">+ Nuevo totem para este cliente</button>') +
       '</div>' +
     '</div>';
   }).join('');
@@ -133,7 +147,7 @@ function pintarFilaTotem(t) {
     '<div class="totem-row-head" onclick="event.stopPropagation(); toggleTotemComandos(' + t.id + ')">' +
       '<div style="display:flex; align-items:center; gap:10px">' +
         '<div class="totem-icon-badge small"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>' +
-        '<div><div class="tname">' + t.name + '</div><div class="tmeta">' + t.zerotier_ip + '</div></div>' +
+        '<div><div class="tname">' + esc(t.name) + '</div><div class="tmeta">' + esc(t.zerotier_ip) + '</div></div>' +
       '</div>' +
       '<div style="display:flex; gap:10px; align-items:center">' +
         '<div class="status" style="padding:3px 9px"><span class="dot" id="dot-' + t.id + '"></span> <span id="txt-' + t.id + '" style="font-size:12px">comprobando...</span></div>' +
@@ -203,7 +217,7 @@ async function ejecutarComandoAdmin(id, accionKey, btn, out) {
   try {
     var r = await fetch('/api/totems/' + id + '/accion', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ accion: accionKey })
+      body: JSON.stringify({ accion: accionKey, confirmed:true })
     });
     var data = await r.json();
     banner.style.display = 'flex';
@@ -251,7 +265,8 @@ async function crearCliente() {
   var body = {
     display_name: document.getElementById('c_display').value.trim(),
     username: document.getElementById('c_user').value.trim(),
-    password: document.getElementById('c_pass').value
+    password: document.getElementById('c_pass').value,
+    role: REMOTE_PILOT ? document.getElementById('c_role').value : 'client'
   };
   var r = await fetch('/api/admin/clientes', {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
@@ -273,8 +288,8 @@ async function refrescarTotems() {
     TOTEMS_CACHE.map(function(t) {
       var cliente = CLIENTES.find(function(c){ return c.id === t.owner_client_id; });
       var red = REDES_CACHE.find(function(n){ return n.zt_network_id === t.zt_network_id; });
-      return '<tr><td>' + t.name + '</td><td>' + (t.location||'') + '</td><td>' + t.zerotier_ip + '</td>' +
-        '<td>' + (red ? red.name : '-') + '</td><td>' + (cliente ? cliente.display_name : '-') + '</td>' +
+      return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.location||'') + '</td><td>' + esc(t.zerotier_ip) + '</td>' +
+        '<td>' + esc(red ? red.name : '-') + '</td><td>' + esc(cliente ? cliente.display_name : '-') + '</td>' +
         '<td>' + (REMOTE_PILOT ? '<button onclick="abrirControlRemoto(' + t.id + ')">Control remoto</button> ' : '') + '<button class="secondary" onclick="editarTotem(' + t.id + ')">Editar</button> ' +
         '<button class="danger" onclick="borrarTotem(' + t.id + ')">Borrar</button></td></tr>';
     }).join('');
@@ -299,6 +314,11 @@ function editarTotem(id) {
   document.getElementById('t_pass_hint').style.display = 'inline';
   document.getElementById('t_owner').value = t.owner_client_id || '';
   document.getElementById('t_network').value = t.zt_network_id || '';
+  document.getElementById('t_auth').value=t.ssh_auth_method||'password';
+  document.getElementById('t_key').value='';
+  document.getElementById('t_key_pass').value='';
+  document.getElementById('t_technician').value=t.technician_id||'';
+  mostrarMetodoSSH();
   document.getElementById('t_submit').textContent = 'Guardar cambios';
   document.getElementById('t_cancelar').style.display = 'inline-block';
 }
@@ -314,6 +334,11 @@ function cancelarEdicionTotem() {
   document.getElementById('t_pass_hint').style.display = 'none';
   document.getElementById('t_owner').value = '';
   document.getElementById('t_network').value = '';
+  document.getElementById('t_auth').value='password';
+  document.getElementById('t_key').value='';
+  document.getElementById('t_key_pass').value='';
+  document.getElementById('t_technician').value='';
+  mostrarMetodoSSH();
   document.getElementById('t_submit').textContent = 'Crear totem';
   document.getElementById('t_cancelar').style.display = 'none';
   document.getElementById('t_err').textContent = '';
@@ -333,7 +358,11 @@ async function guardarTotem() {
     ssh_user: document.getElementById('t_user').value.trim() || 'Admin',
     ssh_password: document.getElementById('t_pass').value,
     owner_client_id: document.getElementById('t_owner').value || null,
-    zt_network_id: red
+    zt_network_id: red,
+    ssh_auth_method: REMOTE_PILOT ? document.getElementById('t_auth').value : 'password',
+    ssh_key_path: REMOTE_PILOT ? document.getElementById('t_key').value.trim() : '',
+    ssh_key_passphrase: REMOTE_PILOT ? document.getElementById('t_key_pass').value : '',
+    technician_id: REMOTE_PILOT ? document.getElementById('t_technician').value || null : null
   };
   var r;
   if (editandoTotemId) {
@@ -341,7 +370,8 @@ async function guardarTotem() {
       method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
     });
   } else {
-    if (!body.ssh_password) { err.textContent = 'La contraseña SSH es obligatoria para un totem nuevo'; return; }
+    if (body.ssh_auth_method==='password' && !body.ssh_password) { err.textContent = 'La contraseña SSH es obligatoria para un totem nuevo'; return; }
+    if(body.ssh_auth_method==='key'&&!body.ssh_key_path){err.textContent='Indica la ruta de clave privada';return;}
     r = await fetch('/api/admin/totems', {
       method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
     });
@@ -364,7 +394,7 @@ async function refrescarRedes() {
   REDES_CACHE = await fetch('/api/admin/networks').then(function(r){ return r.json(); });
   var sel = document.getElementById('t_network');
   sel.innerHTML = '<option value="">-- elige una red --</option>' +
-    REDES_CACHE.map(function(n){ return '<option value="' + n.zt_network_id + '">' + n.name + '</option>'; }).join('');
+    REDES_CACHE.map(function(n){ return '<option value="' + esc(n.zt_network_id) + '">' + esc(n.name) + '</option>'; }).join('');
   pintarTablaRedes();
 }
 
@@ -373,17 +403,17 @@ function pintarTablaRedes() {
   var filas = REDES_CACHE.map(function(n) {
     if (redEditando === n.id) {
       var opciones = '<option value="">(admin)</option>' +
-        CLIENTES.map(function(c){ return '<option value="' + c.id + '"' + (n.owner_client_id === c.id ? ' selected' : '') + '>' + c.display_name + '</option>'; }).join('');
+        CLIENTES.filter(function(c){return c.role!=='technician';}).map(function(c){ return '<option value="' + c.id + '"' + (n.owner_client_id === c.id ? ' selected' : '') + '>' + esc(c.display_name) + '</option>'; }).join('');
       return '<tr><td colspan="4" style="padding:14px">' +
-        '<label>Nombre</label><input id="en_name_' + n.id + '" value="' + n.name + '">' +
-        '<label>Network ID</label><input id="en_id_' + n.id + '" value="' + n.zt_network_id + '">' +
+        '<label>Nombre</label><input id="en_name_' + n.id + '" value="' + esc(n.name) + '">' +
+        '<label>Network ID</label><input id="en_id_' + n.id + '" value="' + esc(n.zt_network_id) + '">' +
         '<label>Cliente</label><select id="en_owner_' + n.id + '">' + opciones + '</select>' +
         '<button onclick="guardarEdicionRed(' + n.id + ')">Guardar</button> ' +
         '<button class="secondary" onclick="redEditando=null; pintarTablaRedes()">Cancelar</button>' +
         '<div class="error" id="en_err_' + n.id + '"></div>' +
       '</td></tr>';
     }
-    return '<tr><td>' + n.name + '</td><td>' + n.zt_network_id + '</td><td>' + (n.owner_client_id == null ? '(admin)' : n.owner_client_id) + '</td>' +
+    return '<tr><td>' + esc(n.name) + '</td><td>' + esc(n.zt_network_id) + '</td><td>' + (n.owner_client_id == null ? '(admin)' : n.owner_client_id) + '</td>' +
       '<td><button onclick="sincronizarRed(' + n.id + ', this)">Sincronizar</button> ' +
       '<button class="secondary" onclick="redEditando=' + n.id + '; pintarTablaRedes()">Editar</button> ' +
       '<button class="danger" onclick="borrarRed(' + n.id + ')">Borrar</button></td></tr>';

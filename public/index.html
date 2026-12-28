@@ -42,7 +42,7 @@ async function login() {
   });
   const data = await r.json();
   if (!r.ok) { err.textContent = data.error || 'Error al entrar'; return; }
-  window.location.href = data.user.role === 'admin' ? 'admin.html' : 'dashboard.html';
+  window.location.href = data.pilot && ['admin','technician'].includes(data.user.role) ? 'ops.html' : data.user.role === 'admin' ? 'admin.html' : 'dashboard.html';
 }
 document.getElementById('toggle-password').addEventListener('click', function(){
   const field=document.getElementById('password');

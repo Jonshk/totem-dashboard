@@ -35,6 +35,7 @@ var ICONS = {
   default:         '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/></svg>'
 };
 
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]});}
 var TOTEMS = [];
 var ACCIONES = [];
 var seleccionado = null;
@@ -75,7 +76,7 @@ function pintarPills() {
   if (TOTEMS.length <= 1) { wrap.innerHTML = ''; return; }
   wrap.innerHTML = TOTEMS.map(function(t) {
     return '<div class="pill ' + (t.id === seleccionado ? 'active' : '') + '" onclick="seleccionarTotem(' + t.id + ')">' +
-      '<span class="pdot ' + (t._online ? 'on' : 'off') + '"></span> ' + t.name + '</div>';
+      '<span class="pdot ' + (t._online ? 'on' : 'off') + '"></span> ' + esc(t.name) + '</div>';
   }).join('');
 }
 
@@ -95,7 +96,7 @@ function pintarPanel() {
       '<div class="totem-header">' +
         '<div style="display:flex; align-items:center; gap:12px">' +
           '<div class="totem-icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>' +
-          '<div><h3>' + t.name + '</h3><div class="loc">' + (t.location || '') + '</div></div>' +
+          '<div><h3>' + esc(t.name) + '</h3><div class="loc">' + esc(t.location||'') + '</div></div>' +
         '</div>' +
         '<div style="display:flex; align-items:center; gap:8px">' +
           '<div class="status"><span class="dot ' + (t._online ? 'on' : 'off') + '"></span> ' + (t._online ? 'En linea' : 'Sin conexion') + '</div>' +
@@ -116,7 +117,7 @@ function pintarPanel() {
     btn.onclick = async function() {
       if (a.destructive) {
         var ok = await confirmModal(
-          'Vas a ejecutar "' + a.label + '" sobre "' + t.name + '".\nEste totem esta en produccion y este comando lo interrumpira momentaneamente.',
+          'Vas a ejecutar "' + a.label + '" sobre "' + esc(t.name) + '".\nEste totem esta en produccion y este comando lo interrumpira momentaneamente.',
           { titulo: 'Confirmar accion', aceptar: a.label }
         );
         if (!ok) return;
@@ -140,7 +141,7 @@ async function ejecutar(id, accionKey, btn) {
   try {
     var r = await fetch('/api/totems/' + id + '/accion', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ accion: accionKey })
+      body: JSON.stringify({ accion: accionKey, confirmed:true })
     });
     var data = await r.json();
     banner.style.display = 'flex';

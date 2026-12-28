@@ -5,3 +5,6 @@ npm-debug.log
 
 .pilot-admin-hash
 .pilot-admin-hash.*.tmp
+
+.pilot-db/
+.pilot-vault-key

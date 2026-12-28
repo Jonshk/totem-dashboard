@@ -38,7 +38,7 @@ async function start(){
   console.log('URL: http://127.0.0.1:' + process.env.PORT);
   console.log('Usuario del portal: admin');
   console.log('Contraseña local fija configurada; no se muestra en consola.');
-  console.log('Datos del piloto en memoria; la contraseña local se conserva. No es el portal de producción.\n');
+  console.log('Datos del piloto persistentes en esta carpeta; las credenciales se protegen localmente. No es el portal de producción.\n');
   require('./server');
 }
 start().catch(e=>{console.error(e.message);process.exit(1)});

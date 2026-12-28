@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GVAM | Centro de operaciones</title><link rel="stylesheet" href="ops.css"></head>
+<body>
+<header class="top"><div class="brand"><span class="logo">G</span><div><strong>GVAM</strong><small>OPERACIONES / SAT</small></div></div><div class="head-links"><span id="account">Comprobando acceso…</span><a id="admin-link" href="/admin.html" hidden>Administración</a><a href="/dashboard.html">Panel clásico</a><button type="button" class="secondary" id="ops-logout">Salir</button></div></header>
+<main id="main" hidden>
+<section class="hero"><div><div class="eyebrow">CENTRO DE CONTROL <span class="pilot">PILOTO LOCAL</span></div><h1>Tu parque de tótems</h1><p>Estado, diagnóstico y mantenimiento remoto desde un único lugar.</p></div><div class="live"><span id="last-refresh">Sin datos todavía</span><button id="refresh" type="button">↻ Actualizar ahora</button></div></section>
+<div id="error" class="notice error" role="alert" hidden></div>
+<section class="summary" aria-label="Resumen"><div><small>Total</small><strong id="total">—</strong><span>Dispositivos</span></div><div class="ok"><small>En línea</small><strong id="online">—</strong><span>SSH disponible</span></div><div class="bad"><small>Sin conexión</small><strong id="offline">—</strong><span>Requieren revisión</span></div><div class="warn"><small>Mantenimiento</small><strong id="maintenance">—</strong><span>En intervención</span></div><div><small>Desconocido</small><strong id="unknown">—</strong><span>Sin medición</span></div></section>
+<section class="workspace"><div class="fleet">
+<div class="section-title"><h2>Dispositivos <span id="visible-count"></span></h2><button class="secondary" id="history-all" type="button">Historial general</button></div>
+<div class="filters"><label>Buscar<input id="search" type="search" placeholder="Nombre, IP, cliente, ubicación…"></label><label>Estado<select id="status-filter"><option value="">Todos</option><option value="online">En línea</option><option value="offline">Sin conexión</option><option value="maintenance">Mantenimiento</option><option value="unknown">Desconocido</option></select></label><label>Agrupar por<select id="group-filter"><option value="network">Red</option><option value="client">Cliente</option><option value="location">Ubicación</option><option value="">Sin agrupar</option></select></label></div>
+<div class="bulk"><label class="checkbox"><input type="checkbox" id="select-visible">Seleccionar visibles</label><span id="selected-count">0 seleccionados</span><select id="actions" aria-label="Acción para seleccionados"><option value="">Elegir acción</option></select><button id="execute-bulk" disabled>Ejecutar</button></div>
+<div id="result" class="notice" role="status" hidden></div>
+<div id="devices" aria-live="polite"></div></div>
+<aside><div class="section-title"><h2>Alertas <span id="alert-count">0</span></h2></div><div id="alerts" class="side-panel">Obteniendo alertas…</div><div class="side-panel note"><div class="eyebrow">CONEXIÓN SEGURA</div><h3>ZeroTier + SSH</h3><p>El visor remoto usa el túnel SSH. No es necesario exponer el puerto VNC al exterior.</p><p>Los valores desconocidos no se consideran correctos.</p></div></aside></section>
+</main><p id="access-error" role="alert" hidden></p>
+<dialog id="detail"><div class="dialog-head"><div><div class="eyebrow">DETALLE DEL TÓTEM</div><h2 id="detail-title">Dispositivo</h2><p id="detail-sub"></p></div><button id="close-detail" class="secondary">✕ Cerrar</button></div><div id="detail-body"></div><div id="detail-error" class="notice" role="status" hidden></div><section id="remote-panel" hidden><div class="section-title"><h3>Sesión remota</h3><a id="remote-new" target="_blank" rel="noopener noreferrer">Abrir en otra pestaña ↗</a></div><div id="remote-frame"></div></section><section><h3>Historial del dispositivo</h3><div id="detail-history">Cargando…</div></section></dialog>
+<dialog id="history-dialog"><div class="dialog-head"><h2>Historial de operaciones</h2><button id="close-history" class="secondary">✕ Cerrar</button></div><div id="history-body"></div></dialog>
+<dialog id="confirm-dialog"><h2>Confirmar operación</h2><p id="confirm-text"></p><div class="dialog-actions"><button id="cancel-confirm" type="button" class="secondary">Cancelar</button><button id="accept-confirm" type="button" class="danger">Confirmar</button></div></dialog>
+<script src="ops.js" defer></script>
+</body></html>

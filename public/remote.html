@@ -14,15 +14,16 @@ body{margin:0;min-height:100vh;background:#09101c;color:#edf3ff;font-family:syst
 .remote-wrap p{color:#b4c1d3}.pilot-tag{font-size:12px;border:1px solid #59a5dd;border-radius:20px;color:#89cfff;padding:6px 12px}
 </style></head>
 <body><main class="remote-wrap">
-<div class="remote-header"><div><span class="pilot-tag">PILOTO LOCAL · GVAM SAT</span><h1 id="device">Control remoto</h1><p id="address">Comprobando permisos…</p></div><a href="/admin.html">Volver al panel</a></div>
+<div class="remote-header"><div><span class="pilot-tag">PILOTO LOCAL · GVAM SAT</span><h1 id="device">Control remoto</h1><p id="address">Comprobando permisos…</p></div><a href="/ops.html">Volver al panel</a></div>
 <p>Control de la pantalla física a través de SSH. Durante el mantenimiento, nadie debe utilizar el tótem.</p>
 <div class="toolbar">
 <button id="connect" disabled>Conectar</button><button id="disconnect" class="secondary" disabled>Desconectar</button>
 <button id="cad" class="secondary" disabled>Ctrl+Alt+Supr</button><button id="fullscreen" class="secondary">Pantalla completa</button>
 <label><input id="readonly" type="checkbox" checked style="width:auto"> Solo visualizar</label>
 <label><input id="auto" type="checkbox" checked style="width:auto"> Reconexión automática</label>
-<span id="status" role="status">Comprobando…</span></div>
-<form id="credentials" hidden><label>Contraseña VNC<input id="password" type="password" autocomplete="off" required></label><button>Conectar con contraseña</button><button class="secondary" type="button" id="cancel">Cancelar</button></form>
+<button id="screenshot" class="secondary" disabled>Descargar captura</button>
+<span id="status" role="status" aria-live="polite">Comprobando…</span></div>
+<form id="credentials" hidden><label>Contraseña VNC<input id="password" type="password" autocomplete="off" required></label><button class="secondary" type="button" id="toggle-password" aria-pressed="false">Mostrar clave</button><button>Conectar con contraseña</button><button class="secondary" type="button" id="cancel">Cancelar</button></form>
 <div id="screen"><div id="placeholder">Pulsa Conectar para iniciar una sesión.</div></div>
-<p id="detail">Solo administradores autorizados · No se abren puertos VNC · Credenciales VNC en memoria de esta pestaña.</p>
+<p id="detail">Solo personal autorizado · No se abren puertos VNC · Credenciales VNC en memoria de esta pestaña · Las capturas son manuales y se descargan únicamente en este equipo.</p>
 </main><script type="module" src="remote.js"></script></body></html>

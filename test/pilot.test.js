@@ -43,7 +43,7 @@ test('Piloto aislado: login, admin, origin y túnel SSH a RFB de prueba', {timeo
  const port=ssh.address().port, httpPort=await freePort();
  const pub=fs.readFileSync(key+'.pub','utf8').trim().split(/\s+/).slice(0,2).join(' ');
  fs.writeFileSync(path.join(home,'.ssh','known_hosts'),'[127.0.0.1]:'+port+' '+pub+'\n');
- const proc=spawn(process.execPath,['pilot.js'],{cwd:path.join(__dirname,'..'),env:{...process.env,HOME:home,USERPROFILE:home,PILOT_PORT:String(httpPort),PILOT_CONFIG_DIR:home,PILOT_ADMIN_PASSWORD:'fixture-portal-password'},stdio:['ignore','pipe','pipe']});
+ const proc=spawn(process.execPath,['pilot.js'],{cwd:path.join(__dirname,'..'),env:{...process.env,HOME:home,USERPROFILE:home,PILOT_PORT:String(httpPort),PILOT_CONFIG_DIR:home,PILOT_MONITOR_DISABLED:"1",PILOT_ADMIN_PASSWORD:'fixture-portal-password'},stdio:['ignore','pipe','pipe']});
  let output='';
  proc.stdout.on('data',d=>output+=d.toString());proc.stderr.on('data',d=>output+=d.toString());
  t.after(()=>{proc.kill();ssh.close();fs.rmSync(home,{recursive:true,force:true});});
@@ -58,7 +58,7 @@ test('Piloto aislado: login, admin, origin y túnel SSH a RFB de prueba', {timeo
  assert.equal(r.status,200);const admin=r.headers.get('set-cookie').split(';')[0];
  assert.equal((await api('GET','/api/admin/remote-pilot',null,admin)).status,200);
  assert.equal((await api('GET','/vendor/novnc/core/rfb.js',null,admin)).status,200);
- assert.equal((await api('GET','/vendor/novnc/core/rfb.js',null,null)).status,403);
+ assert.equal((await api('GET','/vendor/novnc/core/rfb.js',null,null)).status,401);
  r=await api('POST','/api/admin/networks',{zt_network_id:'0000000000000000',name:'Fixture'},admin);assert.equal(r.status,200,await r.text());
  r=await api('POST','/api/admin/totems',{name:'Fixture',zerotier_ip:'127.0.0.1',ssh_user:'fixture',ssh_password:fakePassword,ssh_port:port,zt_network_id:'0000000000000000'},admin);
  assert.equal(r.status,200);const id=(await r.json()).id;
@@ -66,7 +66,7 @@ test('Piloto aislado: login, admin, origin y túnel SSH a RFB de prueba', {timeo
  const url='ws://127.0.0.1:'+httpPort+'/ws/admin/remote/'+id;
  await assert.rejects(wsConnect(url,{Origin:base}),/403/);
  await assert.rejects(wsConnect(url,{Origin:'https://example.invalid',Cookie:admin}),/403/);
- r=await api('POST','/api/admin/clientes',{username:'fixture-client',password:'fixture-client-password',display_name:'Fixture Client'},admin);assert.equal(r.status,200);
+ r=await api('POST','/api/admin/clientes',{username:'fixture-client',password:'fixture-client-password',display_name:'Fixture Client'},admin);assert.equal(r.status,200);const clientId=(await r.json()).id;
  r=await api('POST','/api/login',{username:'fixture-client',password:'fixture-client-password'});assert.equal(r.status,200);const user=r.headers.get('set-cookie').split(';')[0];
  await assert.rejects(wsConnect(url,{Origin:base,Cookie:user}),/403/);
  const ws=await wsConnect(url,{Origin:base,Cookie:admin});
@@ -79,4 +79,24 @@ test('Piloto aislado: login, admin, origin y túnel SSH a RFB de prueba', {timeo
  // Second session after disconnection succeeds without exposing credentials.
  const ws2=await wsConnect(url,{Origin:base,Cookie:admin}); assert.equal((await nextMessage(ws2)).toString(),'RFB 003.008\n');
  await new Promise(resolve=>{ws2.once('close',resolve);ws2.close()});assert.equal(forwards,2);
+ // Client assignment and independent technician assignment remain distinct.
+ r=await api('POST','/api/admin/clientes',{username:'fixture-tech',password:'fixture-tech-password',display_name:'Fixture Technician',role:'technician'},admin);assert.equal(r.status,200);const techId=(await r.json()).id;
+ r=await api('PUT','/api/admin/totems/'+id,{name:'Fixture',zerotier_ip:'127.0.0.1',ssh_user:'fixture',ssh_port:port,zt_network_id:'0000000000000000',owner_client_id:clientId,technician_id:techId},admin);assert.equal(r.status,200);
+ r=await api('GET','/api/totems',null,user);const own=await r.json();assert.equal(own.length,1);assert.equal(own[0].id,id);assert.ok(!JSON.stringify(own).includes(fakePassword));
+ assert.equal((await api('GET','/api/ops/overview',null,user)).status,403);
+ r=await api('POST','/api/login',{username:'fixture-tech',password:'fixture-tech-password'});assert.equal(r.status,200);const tech=r.headers.get('set-cookie').split(';')[0];
+ r=await api('GET','/api/ops/overview',null,tech);assert.equal(r.status,200);assert.equal((await r.json()).devices.length,1);
+ r=await api('POST','/api/ops/totems/'+id+'/maintenance',{enabled:true},tech);assert.equal(r.status,200);
+ r=await api('GET','/api/ops/history',null,admin);assert.equal(r.status,200);assert.ok((await r.json()).some(x=>x.action==='mantenimiento'));
+ // Shut down cleanly, then inspect the independent database on disk.
+ const exited=new Promise(resolve=>proc.once('exit',resolve));proc.kill('SIGTERM');await exited;
+ const {PGlite}=require('@electric-sql/pglite');
+ const disk=new PGlite(path.join(home,'.pilot-db'));
+ try{
+   const stored=(await disk.query('SELECT ssh_password,owner_client_id,technician_id,maintenance FROM totems WHERE id=$1',[id])).rows[0];
+   assert.ok(stored.ssh_password.startsWith('gvam:v1:'));assert.ok(!stored.ssh_password.includes(fakePassword));
+   assert.equal(stored.owner_client_id,clientId);assert.equal(stored.technician_id,techId);assert.equal(stored.maintenance,true);
+   const audit=(await disk.query('SELECT count(*)::int AS n FROM ops_audit')).rows[0];assert.ok(audit.n>=4);
+ }finally{await disk.close();}
+
 });

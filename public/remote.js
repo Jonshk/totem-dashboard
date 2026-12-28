@@ -2,32 +2,48 @@ import RFB from '/vendor/novnc/core/rfb.js';
 
 const $=id=>document.getElementById(id);
 const id=new URLSearchParams(location.search).get('id');
-let rfb=null, password='', info=null, timer=null, stopped=true, reached=false, retries=0, generation=0, live=false;
+const maxRetries=8;
+let rfb=null, password='', info=null, timer=null, stopped=true, reached=false, retries=0, generation=0, live=false, stableTimer=null;
 function status(msg,kind=''){ $('status').textContent=msg; $('status').className=kind; }
 function controls(){
   $('connect').disabled=!info?.knownHost || !stopped;
   $('disconnect').disabled=stopped;
   $('cad').disabled=!live || $('readonly').checked;
+  $('screenshot').disabled=!live;
 }
-function failed(msg){
-  stopped=true; password=''; live=false; clearTimeout(timer);
-  $('credentials').hidden=true;$('password').value='';
-  status(msg,'error');controls();
+function clearCredentials(){
+  $('credentials').hidden=true;$('password').value='';$('password').type='password';
+  $('toggle-password').setAttribute('aria-pressed','false');$('toggle-password').textContent='Mostrar clave';
 }
-function cancel(){
+function finish(msg,kind=''){
   stopped=true; generation++; clearTimeout(timer); timer=null;
-  $('credentials').hidden=true;$('password').value=''; password=''; live=false;
+  clearTimeout(stableTimer); stableTimer=null;
+  clearCredentials();password='';live=false;
   if(rfb){try{rfb.disconnect()}catch{}rfb=null;}
   $('placeholder').hidden=false;
-  status('Desconectado');controls();
+  $('placeholder').textContent='Pulsa Conectar para iniciar una sesión.';
+  status(msg,kind);controls();
 }
-function schedule(){
-  if(stopped || !$('auto').checked || !reached || retries>=8){
-    failed('Conexión cerrada');return;
+function cancel(){finish('Desconectado');}
+function failed(msg){finish(msg,'error');}
+async function schedule(){
+  const current=generation;
+  if(stopped || !$('auto').checked || retries>=maxRetries){
+    failed(retries>=maxRetries?'Reconexión agotada. Pulsa Conectar para volver a intentar.':'Conexión cerrada.');return;
   }
+  // Re-check that this operator can still access the device before reconnecting.
+  try {
+    const response=await fetch('/api/admin/totems/'+id+'/remote-info',{cache:'no-store'});
+    if(current!==generation || stopped)return;
+    if([401,403,404].includes(response.status)){failed('Sesión o permiso revocado. Vuelve al panel.');return;}
+    if(response.ok && !(await response.json()).knownHost){failed('Identidad SSH sin verificar.');return;}
+  } catch { /* local server unavailable: retry within the limit */ }
+  if(current!==generation || stopped)return;
+  if(!$('auto').checked){failed('Reconexión cancelada');return;}
   ++retries;
   const delay=Math.min(30000, 3000*retries);
-  status('Reconectando en '+Math.round(delay/1000)+' s · '+retries+'/8');
+  status('Reconectando en '+Math.round(delay/1000)+' s · '+retries+'/'+maxRetries);
+  $('placeholder').textContent='Se perdió la conexión. Intentando recuperar la pantalla…';
   timer=setTimeout(()=>open(),delay);
 }
 function open(){
@@ -37,56 +53,79 @@ function open(){
   $('placeholder').hidden=true;
   const url=(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/ws/admin/remote/'+id;
   status('Abriendo túnel SSH…');
-  let client;
+  let client, submitted=Boolean(password);
   try {
     client=new RFB($('screen'),url,password?{credentials:{password}}:{});
     rfb=client;client.scaleViewport=true;client.resizeSession=false;client.viewOnly=$('readonly').checked;
   }catch{failed('No fue posible iniciar el visor');return;}
   client.addEventListener('connect',()=>{
     if(current!==generation)return;
-    reached=true; retries=0;live=true;
-    $('credentials').hidden=true;status('Conectado','live');controls();
+    reached=true;live=true;
+    // Do not reset the retry budget until the connection has remained stable.
+    clearTimeout(stableTimer);stableTimer=setTimeout(()=>{if(current===generation&&live)retries=0},60000);
+    clearCredentials();status($('readonly').checked?'Conectado · Solo visualizar':'Conectado · Control activo','live');controls();
   });
   client.addEventListener('credentialsrequired',()=>{
     if(current!==generation || stopped)return;
-    // The password is not logged, saved in the URL or stored on disk.
-    if(password){client.sendCredentials({password});return;}
+    if(submitted){failed('VNC solicita otra autenticación. Revisa la clave.');return;}
     status('Introduce la contraseña VNC');
     $('credentials').hidden=false;$('password').focus();
   });
   client.addEventListener('securityfailure',()=>{
     if(current!==generation)return;
-    failed('Autenticación VNC rechazada');
+    failed('Autenticación VNC rechazada. Comprueba la clave e inténtalo de nuevo.');
   });
   client.addEventListener('disconnect',e=>{
     if(current!==generation)return;
+    clearTimeout(stableTimer);stableTimer=null;
     rfb=null;live=false;controls();
-    $('placeholder').hidden=false;$('credentials').hidden=true;
+    $('placeholder').hidden=false;clearCredentials();
     if(stopped)return;
-    if(e.detail.clean){failed('Sesión finalizada');return;}
-    if(!reached){failed('No se pudo abrir la conexión SSH/VNC');return;}
+    // noVNC also reports an unsolicited server-side socket closure as clean.
+    // Explicit user disconnect invalidates generation before reaching this handler.
+    if(!reached)status('No se pudo abrir la conexión SSH/VNC. Reintentando…','error');
     schedule();
   });
+  $('credentials').onsubmit=e=>{
+    e.preventDefault();if(!rfb || stopped || current!==generation)return;
+    password=$('password').value;submitted=true;clearCredentials();rfb.sendCredentials({password});
+  };
 }
-$('connect').addEventListener('click',()=>{stopped=false;reached=false;retries=0;controls();open();});
+$('connect').addEventListener('click',()=>{$('readonly').checked=true;stopped=false;reached=false;retries=0;controls();open();});
 $('disconnect').addEventListener('click',cancel);
 $('cancel').addEventListener('click',cancel);
-$('readonly').addEventListener('change',()=>{if(rfb)rfb.viewOnly=$('readonly').checked;controls()});
+$('readonly').addEventListener('change',()=>{
+  if(rfb)rfb.viewOnly=$('readonly').checked;
+  if(live)status($('readonly').checked?'Conectado · Solo visualizar':'Conectado · Control activo','live');
+  controls();
+});
 $('auto').addEventListener('change',()=>{if(!$('auto').checked && timer){clearTimeout(timer);timer=null;if(!live)failed('Reconexión cancelada')}});
-$('cad').addEventListener('click',()=>{if(live && !$('readonly').checked && rfb && confirm('Enviar Ctrl+Alt+Supr al tótem?'))rfb.sendCtrlAltDel()});
+$('cad').addEventListener('click',()=>{if(live && !$('readonly').checked && rfb && confirm('¿Enviar Ctrl+Alt+Supr al tótem?'))rfb.sendCtrlAltDel()});
 $('fullscreen').addEventListener('click',()=>{if(document.fullscreenElement)document.exitFullscreen();else $('screen').requestFullscreen().catch(()=>status('Pantalla completa no disponible'))});
-$('credentials').addEventListener('submit',e=>{e.preventDefault();if(!rfb || stopped)return;password=$('password').value;$('password').value='';$('credentials').hidden=true;rfb.sendCredentials({password})});
+$('screenshot').addEventListener('click',()=>{
+  if(!live||!rfb)return;
+  try {
+    const url=rfb.toDataURL('image/png');
+    const a=document.createElement('a');a.href=url;
+    a.download='gvam-totem-'+id+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.png';
+    document.body.append(a);a.click();a.remove();
+  } catch { status('No se pudo descargar la captura','error'); }
+});
+$('toggle-password').addEventListener('click',()=>{
+  const visible=$('password').type==='password';$('password').type=visible?'text':'password';
+  $('toggle-password').setAttribute('aria-pressed',String(visible));$('toggle-password').textContent=visible?'Ocultar clave':'Mostrar clave';
+});
 addEventListener('pagehide',cancel);
 async function init(){
   try{
     const me=await fetch('/api/me',{cache:'no-store'});
-    if(!me.ok || (await me.json()).role!=='admin'){location.replace('/index.html');return;}
+    if(!me.ok || !['admin','technician'].includes((await me.json()).role)){location.replace('/index.html');return;}
     if(!id || !/^\d{1,9}$/.test(id))throw Error('Selecciona un tótem desde el panel.');
     const r=await fetch('/api/admin/totems/'+id+'/remote-info',{cache:'no-store'});
     if(!r.ok)throw Error('El control remoto no está habilitado o el tótem no existe.');
     info=await r.json();$('device').textContent=info.name;$('address').textContent=info.ip+' · SSH '+info.sshPort;
     if(!info.knownHost) {
-      $('detail').textContent='Falta verificar la identidad SSH del equipo. Conecta primero con OpenSSH desde este PC, verifica la huella contra el equipo y vuelve a abrir esta página.';
+      $('detail').textContent='Falta verificar la identidad SSH del equipo. Verifica la huella contra el equipo desde OpenSSH en este PC y vuelve a abrir esta página.';
       status('Identidad del host sin verificar','error');return;
     }
     status('Preparado para conectar');controls();

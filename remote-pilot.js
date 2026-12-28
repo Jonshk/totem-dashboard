@@ -23,19 +23,25 @@ function hostKeys(host, port) {
   }));
 }
 
-function install({app,server,sessionParser,pool,requireAdmin,port}) {
+function install({app,server,sessionParser,pool,requireAdmin,requireOperator=requireAdmin,port,sshOptions,audit=async()=>{}}) {
   const vendor = path.dirname(path.dirname(require.resolve('@novnc/novnc')));
-  app.use('/vendor/novnc', requireAdmin, express.static(vendor));
+  app.use('/vendor/novnc', requireOperator, express.static(vendor));
   const origins = new Set(['http://127.0.0.1:'+port, 'http://localhost:'+port]);
   async function getTotem(id) {
     if (!/^\d{1,9}$/.test(String(id))) return null;
     const {rows}=await pool.query('SELECT * FROM totems WHERE id=$1',[Number(id)]);
     return rows[0] || null;
   }
-  app.get('/api/admin/totems/:id/remote-info', requireAdmin, async (req,res) => {
+  const permitted=(user,t)=>user?.role==='admin' || (user?.role==='technician' && t?.technician_id!=null && String(t.technician_id)===String(user.id));
+  async function getUser(id) {
+    if(id==null)return null;
+    const {rows}=await pool.query('SELECT id,role FROM users WHERE id=$1',[id]);
+    return rows[0]||null;
+  }
+  app.get('/api/admin/totems/:id/remote-info', requireOperator, async (req,res) => {
     try {
       const t=await getTotem(req.params.id);
-      if (!t) return res.status(404).json({error:'Tótem no encontrado'});
+      if (!t || !permitted(req.session?.user,t)) return res.status(404).json({error:'Tótem no encontrado'});
       const keys=hostKeys(t.zerotier_ip,Number(t.ssh_port));
       return res.json({id:t.id,name:t.name,ip:t.zerotier_ip,sshPort:t.ssh_port,knownHost:keys.size>0});
     } catch { return res.status(500).json({error:'No se pudo consultar el tótem'}); }
@@ -52,18 +58,22 @@ function install({app,server,sessionParser,pool,requireAdmin,port}) {
     if (!match || !origins.has(req.headers.origin)) return reject(socket);
     sessionParser(req, {}, async err => {
       try {
-        if (err || req.session?.user?.role!=='admin') return reject(socket);
+        if (err || !['admin','technician'].includes(req.session?.user?.role)) return reject(socket);
         const t=await getTotem(match[1]);
-        if (!t) return reject(socket,'404 Not Found');
+        if (!t || !permitted(await getUser(req.session.user.id),t)) return reject(socket,'404 Not Found');
         const keys=hostKeys(t.zerotier_ip,Number(t.ssh_port));
         if (!keys.size) return reject(socket);
+        const config=sshOptions ? await sshOptions(t) : {host:t.zerotier_ip,port:Number(t.ssh_port),username:t.ssh_user,password:t.ssh_password};
+        if (!config || typeof config !== 'object') return reject(socket);
         const id=req.sessionID+':'+t.id;
         if (active.has(id) || active.size>=4) return reject(socket,'409 Conflict');
         wss.handleUpgrade(req,socket,head,ws=>{
           active.set(id,ws);
           let channel, duplex, stopped=false, openTimer, auditTimer;
           const client=new Client();
-          const log=(event)=>console.log('[piloto-vnc]',JSON.stringify({event,user:req.session.user.id,totem:t.id}));
+          const log=(action,ok=true,message='')=>{
+            Promise.resolve().then(()=>audit({userId:req.session.user.id,user:req.session.user.username,totemId:t.id,device:t.name,action,ok,message})).catch(()=>{});
+          };
           const close=(code=1011,reason='Fin de conexión')=>{
             if (stopped) return;
             stopped=true;
@@ -73,11 +83,12 @@ function install({app,server,sessionParser,pool,requireAdmin,port}) {
             if(channel && !channel.destroyed) channel.destroy();
             client.end();
             if(ws.readyState===1) ws.close(code,reason);
-            log('cerrado');
+            if(code!==1000) log('remote.failure',false,reason);
+            log('remote.close',code===1000,reason);
           };
-          log('solicitado');
+          log('remote.start');
           ws.on('error',()=>close());
-          ws.on('close',()=>close(1000));
+          ws.on('close',code=>close(code===1000?1000:1011,code===1000?'Fin de conexión':'Conexión interrumpida'));
           // Do not receive screen-control messages before SSH channel creation.
           ws.on('message',function beforeReady(){ if(!channel) close(1008,'Canal no preparado'); });
           client.on('error',()=>close(1011,'SSH no disponible o clave de host distinta'));
@@ -85,8 +96,12 @@ function install({app,server,sessionParser,pool,requireAdmin,port}) {
           client.on('end',()=>close(1011,'SSH cerrado'));
           openTimer=setTimeout(()=>close(1011,'Tiempo de espera agotado'),20000);
           auditTimer=setInterval(()=>{
-            req.sessionStore.get(req.sessionID,(err,current)=>{
-              if(err || current?.user?.role!=='admin' || (current.cookie?.expires && new Date(current.cookie.expires)<new Date())) close(1008,'Sesión caducada');
+            req.sessionStore.get(req.sessionID,async (err,current)=>{
+              try {
+                const latest=await getTotem(t.id);
+                if(err || !latest || !current?.user || !permitted(await getUser(current.user.id),latest) || (current.cookie?.expires && new Date(current.cookie.expires)<new Date())) return close(1008,'Sesión o permiso revocado');
+                if(latest.zerotier_ip!==t.zerotier_ip || Number(latest.ssh_port)!==Number(t.ssh_port)) close(1008,'Configuración modificada');
+              } catch { close(1008,'Permiso no verificable'); }
             });
           },10000);
           client.once('ready',()=>{
@@ -103,12 +118,12 @@ function install({app,server,sessionParser,pool,requireAdmin,port}) {
               channel.on('close',()=>close(1011,'TightVNC cerrado'));
               channel.on('end',()=>close(1011,'TightVNC cerrado'));
               duplex.pipe(channel); channel.pipe(duplex);
-              log('conectado');
+              log('remote.connect');
             });
           });
           try {
             client.connect({
-              host:t.zerotier_ip, port:Number(t.ssh_port), username:t.ssh_user, password:t.ssh_password,
+              ...config, host:t.zerotier_ip, port:Number(t.ssh_port),
               hostVerifier:key=>keys.has(crypto.createHash('sha256').update(key).digest('hex')),
               readyTimeout:15000,keepaliveInterval:20000,keepaliveCountMax:3
             });

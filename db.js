@@ -2,12 +2,13 @@ const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 
 const pilot = process.env.LOCAL_PILOT === '1';
-// A local pilot intentionally starts with an empty, temporary database.
-const PilotPool = pilot ? require('pg-mem').newDb().adapters.createPg().Pool : Pool;
-const pool = new PilotPool(pilot ? {} : { connectionString: process.env.DATABASE_URL });
+// Persistent embedded Postgres for the local pilot. It never uses DATABASE_URL.
+const path = require('node:path');
+const localDb = pilot ? new (require('@electric-sql/pglite').PGlite)(path.join(process.env.PILOT_CONFIG_DIR || __dirname,'.pilot-db')) : null;
+const pool = pilot ? { query:(sql, params)=>localDb.query(sql,params||[]), end:()=>localDb.close() } : new Pool({ connectionString: process.env.DATABASE_URL });
 
 async function initDb() {
-  await pool.query(`
+  const schema = `
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
       username TEXT UNIQUE NOT NULL,
@@ -40,7 +41,23 @@ async function initDb() {
       key TEXT PRIMARY KEY,
       value TEXT
     );
-  `);
+  `;
+  if(pilot){
+    await localDb.exec(schema);
+    await localDb.exec(`
+      ALTER TABLE totems ADD COLUMN IF NOT EXISTS technician_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+      ALTER TABLE totems ADD COLUMN IF NOT EXISTS maintenance BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE totems ADD COLUMN IF NOT EXISTS ssh_auth_method TEXT NOT NULL DEFAULT 'password';
+      ALTER TABLE totems ADD COLUMN IF NOT EXISTS ssh_key_path TEXT;
+      ALTER TABLE totems ADD COLUMN IF NOT EXISTS ssh_key_passphrase TEXT;
+      CREATE TABLE IF NOT EXISTS ops_audit (
+        id SERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        user_id INTEGER, user_name TEXT NOT NULL, totem_id INTEGER, device TEXT NOT NULL,
+        action TEXT NOT NULL, ok BOOLEAN NOT NULL, message TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ops_audit_totem_at ON ops_audit(totem_id, at);
+    `);
+  }else await pool.query(schema);
 
   const { rows } = await pool.query("SELECT id FROM users WHERE role='admin' LIMIT 1");
   if (rows.length === 0) {
@@ -50,7 +67,9 @@ async function initDb() {
       "INSERT INTO users (username, password_hash, role, display_name) VALUES ($1, $2, 'admin', $3)",
       ['admin', hash, 'Administrador GVAM']
     );
-    console.log(pilot ? '>> Usuario admin de prueba creado. Datos en memoria.' : '>> Usuario admin creado: cambiar la contraseña inicial.');
+    console.log(pilot ? '>> Usuario admin de prueba creado. Datos persistentes locales.' : '>> Usuario admin creado: cambiar la contraseña inicial.');
+  } else if(pilot && process.env.PILOT_ADMIN_HASH) {
+    await pool.query("UPDATE users SET password_hash=$1 WHERE username='admin' AND role='admin'", [process.env.PILOT_ADMIN_HASH]);
   }
 }
 

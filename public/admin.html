@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <title>Admin - GVAM Totems</title>
 <link rel="stylesheet" href="style.css?v=8">
-</head>
+<style>[hidden]{display:none!important}</style></head>
 <body>
 <div class="wrap">
   <div class="topbar">
@@ -13,7 +13,7 @@
       <p class="sub">Clientes, redes y totems</p>
     </div>
     <div>
-      <button class="secondary" onclick="logout()">Salir</button>
+      <a class="linklike" id="ops-link" href="ops.html" style="display:none;margin-right:12px">Centro de operaciones</a><button class="secondary" onclick="logout()">Salir</button>
     </div>
   </div>
 
@@ -27,8 +27,8 @@
   <div class="tabpanel active" id="tab-clientes">
     <div class="card glass" style="margin-bottom:16px">
       <div style="display:flex; justify-content:space-between; align-items:center">
-        <h3 style="margin:0">Clientes</h3>
-        <button onclick="toggleFormCliente()">+ Añadir cliente</button>
+        <h3 style="margin:0">Usuarios y clientes</h3>
+        <button onclick="toggleFormCliente()">+ Añadir usuario</button>
       </div>
       <div id="formCliente" style="display:none; margin-top:16px; padding-top:16px; border-top:1px solid #262b38">
         <label>Nombre a mostrar</label>
@@ -36,7 +36,8 @@
         <label>Usuario (login)</label>
         <input id="c_user" placeholder="ej. avila">
         <label>Contraseña</label>
-        <input id="c_pass" type="password">
+        <input id="c_pass" type="password" autocomplete="new-password">
+        <label id="role-label" hidden>Rol</label><select id="c_role" hidden><option value="client">Cliente (solo sus tótems y acciones limitadas)</option><option value="technician">Técnico (operaciones sobre asignados)</option></select>
         <button onclick="crearCliente()">Crear cliente</button>
         <div class="error" id="c_err"></div>
       </div>
@@ -57,10 +58,17 @@
       <select id="t_network"><option value="">-- elige una red --</option></select>
       <label>Usuario SSH</label>
       <input id="t_user" value="Admin">
-      <label>Contraseña SSH <span id="t_pass_hint" style="display:none">(dejar en blanco para no cambiarla)</span></label>
-      <input id="t_pass" type="password">
+      <div id="ssh-methods" hidden><label>Método de acceso SSH</label><select id="t_auth" onchange="mostrarMetodoSSH()"><option value="password">Contraseña SSH</option><option value="key">Clave privada local (.ssh)</option></select></div>
+      <label id="pass-label">Contraseña SSH <span id="t_pass_hint" style="display:none">(dejar en blanco para no cambiarla)</span></label>
+      <input id="t_pass" type="password" autocomplete="new-password">
+      <div id="ssh-key-fields" hidden>
+        <label>Ruta de clave privada en este PC (dentro de .ssh)</label><input id="t_key" placeholder="C:\Users\usuario\.ssh\id_ed25519">
+        <label>Frase de paso de la clave (si tiene)</label><input id="t_key_pass" type="password" autocomplete="off">
+        <p class="sub" id="t_key_hint">La ruta y frase no se envían a clientes. Deja en blanco al editar para conservar.</p>
+      </div>
       <label>Cliente propietario</label>
       <select id="t_owner"></select>
+      <div id="tech-fields" hidden><label>Técnico GVAM asignado (independiente del cliente)</label><select id="t_technician"></select></div>
       <div style="margin-top:8px">
         <button id="t_submit" onclick="guardarTotem()">Crear totem</button>
         <button class="secondary" id="t_cancelar" style="display:none" onclick="cancelarEdicionTotem()">Cancelar</button>
@@ -119,6 +127,6 @@
 </div>
 
 <script src="modal.js?v=8"></script>
-<script src="admin.js?v=9-pilot"></script>
+<script src="admin.js?v=10-ops"></script>
 </body>
 </html>
