@@ -2,9 +2,11 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GTotems | Acceso</title>
 <link rel="stylesheet" href="style.css?v=8">
 <style>
+.login-brand{text-align:center;margin:0 0 26px}.login-brand img{display:block;width:146px;height:auto;margin:0 auto 21px}.login-brand h1{margin-bottom:5px}.login-brand .sub{margin:0}.login-box #err:empty{display:none}
 .password-field{position:relative;margin:0 0 16px}
 .password-field input{padding-right:44px;margin:0;width:100%;box-sizing:border-box}
 .password-field .password-eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:34px;height:34px;padding:7px;background:transparent;color:#9daabd;border:0;border-radius:6px;cursor:pointer}
@@ -12,8 +14,7 @@
 </style></head>
 <body>
   <div class="login-box">
-    <img src="gvam-logo.png" alt="GVAM" style="display:block;width:124px;height:48px;object-fit:contain;background:#fff;border-radius:8px;padding:4px 8px;margin-bottom:20px"><h1>GTotems</h1>
-    <p class="sub">Iniciar sesión</p>
+    <div class="login-brand"><img src="gvam-logo-dark.svg" alt="GVAM"><h1>GTotems</h1><p class="sub">Iniciar sesión</p></div>
     <div class="error" id="err"></div>
     <label>Usuario</label>
     <input id="username" autocomplete="username" autofocus>
