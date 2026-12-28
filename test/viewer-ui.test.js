@@ -64,3 +64,22 @@ test('VNC password eye is inline and accessible in both states',async()=>{
  field.value='fixture';eye.events.click();assert.equal(field.type,'text');assert.equal(eye.attrs['aria-label'],'Ocultar contraseña');assert.equal(field.value,'fixture');
  eye.events.click();assert.equal(field.type,'password');assert.equal(eye.attrs['aria-label'],'Mostrar contraseña');
 });
+
+test('quality profile changes negotiate noVNC encoding without reconnecting or remote resize',async()=>{
+ const nodes=new Map();let client,connections=0;
+ class FakeRFB{
+  constructor(){client=this;this.events={};connections++}
+  addEventListener(k,fn){this.events[k]=fn}
+  disconnect(){}
+ }
+ const document={addEventListener(){},getElementById(id){if(!nodes.has(id))nodes.set(id,{value:id==='quality'?'rapido':'',checked:true,attrs:{},events:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,fn){this.events[k]=fn},focus(){}});return nodes.get(id)}};
+ const ctx={document,URLSearchParams,FakeRFB,location:{search:'?id=7',protocol:'http:',host:'localhost'},addEventListener(){},clearTimeout(){},setTimeout(){return 1},fetch:async(url)=>({ok:true,json:async()=>url==='/api/me'?{role:'admin'}:{name:'Prueba',ip:'10.0.0.7',sshPort:22,knownHost:true}})};
+ vm.runInNewContext(read('remote.js').replace(/^import .*?;\n/,'const RFB=FakeRFB;\n'),ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ const $=id=>document.getElementById(id);assert.match(read('remote.html'),/id="quality"/);
+ $('connect').events.click();client.events.connect();
+ assert.equal(client.qualityLevel,3);assert.equal(client.compressionLevel,4);assert.equal(client.resizeSession,false);
+ $('quality').value='nitido';$('quality').events.change();assert.equal(client.qualityLevel,8);assert.equal(client.compressionLevel,2);assert.equal(connections,1);
+ $('quality').value='equilibrado';$('quality').events.change();assert.equal(client.qualityLevel,6);
+ assert.equal(connections,1);assert.equal(client.viewOnly,true);
+});

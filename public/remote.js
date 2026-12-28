@@ -3,6 +3,19 @@ import RFB from '/vendor/novnc/core/rfb.js';
 const $=id=>document.getElementById(id);
 const id=new URLSearchParams(location.search).get('id');
 const maxRetries=8;
+// TightVNC/noVNC negotiate quality and compression on the existing RFB
+// session. Never change the remote display resolution or security policy.
+const qualityProfiles=Object.freeze({
+  rapido:Object.freeze({quality:3,compression:4}),
+  equilibrado:Object.freeze({quality:6,compression:2}),
+  nitido:Object.freeze({quality:8,compression:2})
+});
+function applyQuality(client){
+  if(!client)return;
+  const profile=qualityProfiles[$('quality').value]||qualityProfiles.rapido;
+  client.qualityLevel=profile.quality;client.compressionLevel=profile.compression;
+}
+
 let rfb=null, password='', info=null, timer=null, stopped=true, reached=false, retries=0, generation=0, live=false, stableTimer=null;
 function status(msg,kind=''){ $('status').textContent=msg; $('status').className=kind; }
 function placeholder(title,text,show=true){$('placeholder-title').textContent=title;$('placeholder-text').textContent=text;$('placeholder').hidden=!show;}
@@ -57,7 +70,7 @@ function open(){
   let client, submitted=Boolean(password);
   try {
     client=new RFB($('screen'),url,password?{credentials:{password}}:{});
-    rfb=client;client.scaleViewport=true;client.resizeSession=false;client.viewOnly=$('readonly').checked;
+    rfb=client;client.scaleViewport=true;client.resizeSession=false;client.viewOnly=$('readonly').checked;applyQuality(client);
   }catch{failed('No fue posible iniciar el visor');return;}
   client.addEventListener('connect',()=>{
     if(current!==generation)return;
@@ -96,10 +109,11 @@ $('connect').addEventListener('click',()=>{$('readonly').checked=true;stopped=fa
 $('disconnect').addEventListener('click',cancel);
 $('cancel').addEventListener('click',cancel);
 $('readonly').addEventListener('change',()=>{
-  if(rfb)rfb.viewOnly=$('readonly').checked;
+  if(rfb){rfb.viewOnly=$('readonly').checked;if(live&&!$('readonly').checked)rfb.focus?.();}
   if(live)status($('readonly').checked?'Conectado · Solo visualizar':'Conectado · Control activo','live');
   controls();
 });
+$('quality').addEventListener('change',()=>applyQuality(rfb));
 $('auto').addEventListener('change',()=>{if(!$('auto').checked && timer){clearTimeout(timer);timer=null;if(!live)failed('Reconexión cancelada')}});
 $('cad').addEventListener('click',()=>{if(live && !$('readonly').checked && rfb){rfb.sendCtrlAltDel();rfb.focus?.();}});
 $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('remote-workspace').requestFullscreen();}catch{status('Pantalla completa no disponible')}});
