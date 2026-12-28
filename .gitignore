@@ -1,4 +1,7 @@
-﻿node_modules
+node_modules
 .env
 totems.db
 npm-debug.log
+
+.pilot-admin-hash
+.pilot-admin-hash.*.tmp

@@ -108,6 +108,10 @@ app.post('/api/me/password', requireLogin, async (req, res) => {
     return res.status(401).json({ error: 'La contraseña actual no es correcta' });
   }
   const hash = bcrypt.hashSync(new_password, 10);
+  if (LOCAL_PILOT && user.role === 'admin') {
+    if (Buffer.byteLength(new_password)>72) return res.status(400).json({error:'Máximo 72 bytes'});
+    try { require('./pilot-auth').saveHash(hash); } catch { return res.status(500).json({error:'No se pudo guardar la contraseña local'}); }
+  }
   await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, req.session.user.id]);
   res.json({ ok: true });
 });

@@ -4,20 +4,33 @@
 <meta charset="UTF-8">
 <title>GVAM Totems - Acceso</title>
 <link rel="stylesheet" href="style.css?v=8">
-</head>
+<style>
+.password-field{position:relative;margin:0 0 16px}
+.password-field input{padding-right:44px;margin:0;width:100%;box-sizing:border-box}
+.password-field .password-eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:34px;height:34px;padding:7px;background:transparent;color:#9daabd;border:0;border-radius:6px;cursor:pointer}
+.password-eye svg{width:20px;height:20px}.password-eye[aria-pressed="true"]{color:#e1bd8d}.password-eye:focus-visible{outline:2px solid #e1bd8d}
+</style></head>
 <body>
   <div class="login-box">
     <h1>GVAM Totems</h1>
     <p class="sub">Panel de estado y control remoto</p>
     <div class="error" id="err"></div>
     <label>Usuario</label>
-    <input id="username" autofocus>
+    <input id="username" autocomplete="username" autofocus>
     <label>Contraseña</label>
-    <input id="password" type="password">
+    <div class="password-field">
+      <input id="password" type="password" autocomplete="current-password">
+      <button id="toggle-password" class="password-eye" type="button" aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>
+      </button>
+    </div>
     <button style="width:100%" onclick="login()">Entrar</button>
   </div>
 
 <script>
+if (['127.0.0.1','localhost'].includes(location.hostname) && location.port==='3100') {
+  document.getElementById('username').value='admin';document.getElementById('password').focus();
+}
 async function login() {
   const err = document.getElementById('err');
   err.textContent = '';
@@ -31,6 +44,15 @@ async function login() {
   if (!r.ok) { err.textContent = data.error || 'Error al entrar'; return; }
   window.location.href = data.user.role === 'admin' ? 'admin.html' : 'dashboard.html';
 }
+document.getElementById('toggle-password').addEventListener('click', function(){
+  const field=document.getElementById('password');
+  const show=field.type==='password';
+  field.type=show?'text':'password';
+  this.setAttribute('aria-pressed',String(show));
+  this.title=show?'Ocultar contraseña':'Mostrar contraseña';
+  this.setAttribute('aria-label',this.title);
+});
+document.getElementById('username').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('password').focus(); });
 document.getElementById('password').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 </script>
 </body>

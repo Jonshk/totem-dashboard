@@ -44,9 +44,8 @@ async function initDb() {
 
   const { rows } = await pool.query("SELECT id FROM users WHERE role='admin' LIMIT 1");
   if (rows.length === 0) {
-    const initial = pilot ? process.env.PILOT_ADMIN_PASSWORD : 'cambiar123';
-    if (!initial) throw new Error('Falta contraseña inicial del piloto');
-    const hash = bcrypt.hashSync(initial, 10);
+    const hash = pilot ? process.env.PILOT_ADMIN_HASH : bcrypt.hashSync('cambiar123', 10);
+    if (!hash) throw new Error('Falta contraseña inicial del piloto');
     await pool.query(
       "INSERT INTO users (username, password_hash, role, display_name) VALUES ($1, $2, 'admin', $3)",
       ['admin', hash, 'Administrador GVAM']

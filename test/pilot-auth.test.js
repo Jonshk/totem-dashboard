@@ -1,0 +1,21 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const bcrypt=require('bcryptjs');
+const {readHash,setPassword}=require('../pilot-auth');
+test('Contraseña local fija: hash persistente, sin guardar texto plano',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gvam-auth-test-'));
+  process.env.PILOT_CONFIG_DIR=dir;
+  t.after(()=>{delete process.env.PILOT_CONFIG_DIR;fs.rmSync(dir,{recursive:true,force:true})});
+  assert.equal(readHash(),null);
+  const password='local-fixture-123';
+  const h=setPassword(password);
+  assert.notEqual(h,password);
+  assert.equal(readHash(),h);
+  assert.equal(bcrypt.compareSync(password,readHash()),true);
+  assert.equal(bcrypt.compareSync('incorrecta',readHash()),false);
+  assert.equal(bcrypt.compareSync('otra-fixture',setPassword('otra-fixture')),true);
+  assert.equal(bcrypt.compareSync(password,readHash()),false);
+});

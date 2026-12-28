@@ -158,8 +158,13 @@ La aplicación habitual (npm start/Docker) tiene el visor deshabilitado.
    OpenSSH de Windows está disponible (`ssh` y `ssh-keygen`).
 2. Clona la rama `pilot/control-remoto-novnc` en una carpeta nueva. Ejecuta
    `INICIAR-PILOTO.bat`. Alternativamente: `npm ci` y `npm run pilot`.
-3. Abre http://127.0.0.1:3100. Inicia sesión con **admin** y la contraseña
-   temporal que muestra la consola al iniciar (se genera cada vez).
+3. Abre http://127.0.0.1:3100. En el primer arranque, la consola pide definir y confirmar la contraseña
+   fija de **admin**. Queda guardada como hash bcrypt en un archivo local
+   excluido de Git; no se imprime. Después, entra con esa misma contraseña.
+   Los datos del piloto siguen siendo temporales; solo se conserva el hash.
+   Si necesitas cambiarla, usa Ajustes o, con el piloto detenido, elimina
+   el archivo local `.pilot-admin-hash` y arranca otra vez. No reutilices
+   una contraseña débil en producción.
 4. En Redes añade el ID de la red de pruebas a mano. No necesitas usar el
    token de ZeroTier ni sincronizar dispositivos.
 5. En Tótems añade únicamente el Windows autorizado de pruebas: nombre, IP
