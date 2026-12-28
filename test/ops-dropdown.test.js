@@ -27,8 +27,8 @@ test('device header expands named action cards; selection and details remain ind
  const overview={devices:[{id:1,name:'Equipo prueba',ip:'10.0.0.1',network:'Oficina',ssh:{status:'online'},metrics:{}}],summary:{total:1,online:1},alerts:[]};
  const requests=[];
  const results={results:[{id:1,ok:false,error:'Windows devolvió código 1',detail:'motivo de prueba'}]};
- let polling;
- const ctx={document,window:{},CSS:{escape:String},setInterval:fn=>{polling=fn},fetch:async(url,opts)=>{requests.push([url,opts]);return {ok:true,json:async()=>url==='/api/me'?{role:'technician',username:'test'}:url==='/api/ops/overview'?overview:url==='/api/ops/actions'?[{key:'ver_estado',label:'Estado del equipo'},{key:'apagar_totem',label:'Apagar',admin_only:true}]:url==='/api/ops/bulk'?results:[]}}};
+ let polling,navigated;
+ const ctx={document,window:{},location:{search:'',assign:url=>{navigated=url}},URLSearchParams,CSS:{escape:String},setInterval:fn=>{polling=fn},fetch:async(url,opts)=>{requests.push([url,opts]);return {ok:true,json:async()=>url==='/api/me'?{role:'technician',username:'test'}:url==='/api/ops/overview'?overview:url==='/api/ops/actions'?[{key:'ver_estado',label:'Estado del equipo'},{key:'apagar_totem',label:'Apagar',admin_only:true}]:url==='/api/ops/bulk'?results:[]}}};
  vm.runInNewContext(read('action-tiles.js'),ctx);vm.runInNewContext(read('ops.js'),ctx);
  await new Promise(resolve=>setImmediate(resolve));
  const header=()=>$('devices').querySelector('[data-toggle-id="1"]'),tiles=()=>$('devices').querySelectorAll('[data-action-key]');
@@ -43,5 +43,6 @@ test('device header expands named action cards; selection and details remain ind
  assert.match($('devices').querySelector('.inline-result').textContent,/motivo de prueba/);
  assert.match(tiles().find(n=>n.dataset.actionKey==='ver_estado').children[2].className,/fail/);
  await polling();assert.equal(header().attrs['aria-expanded'],'true');assert.match($('devices').querySelector('.inline-result').textContent,/motivo de prueba/);
+ tiles().find(n=>n.dataset.actionKey==='remoto').onclick();assert.equal(navigated,'/remote.html?id=1');assert.equal($('detail').open,false);
  header().onclick();assert.equal(tiles().length,0);
 });

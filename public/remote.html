@@ -2,26 +2,22 @@
 <html lang="es">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GTotems | Control remoto</title>
-<script src="theme.js?v=1"></script><link rel="stylesheet" href="ops.css?v=7">
-<style>
-.remote-wrap{width:min(97vw,1600px);margin:15px auto;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}.remote-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.remote-header h1{font-size:clamp(20px,3vw,26px);margin:0}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:15px 0}
-#status{border:1px solid var(--stroke);border-radius:20px;padding:8px 12px;color:var(--muted)}#status.live{border-color:var(--green);color:var(--green)}#status.error{border-color:var(--red-line);color:var(--red)}
-#screen{height:min(75vh,900px);min-height:280px;background:#02050c;border:1px solid var(--stroke);border-radius:9px;overflow:hidden;position:relative}
-#screen:fullscreen{height:100vh;border:0;border-radius:0}#placeholder[hidden]{display:none!important}#placeholder{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;pointer-events:none;color:#8495ad}
-#credentials{padding:10px 0;display:flex;gap:10px;align-items:end;flex-wrap:wrap}#credentials[hidden]{display:none}#credentials input{max-width:250px}#detail{margin-top:12px;font-size:12px}
-</style></head>
-<body><main class="remote-wrap">
-<div class="remote-header"><div><h1 id="device">Control remoto</h1><p id="address">Comprobando permisos…</p></div><div class="section-actions"><button type="button" class="theme-toggle" data-theme-toggle aria-label="Cambiar tema"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Modo oscuro</span></button><a href="/ops.html">Volver al panel</a></div></div>
-<p>Control de la pantalla física a través de SSH. Durante el mantenimiento, nadie debe utilizar el tótem.</p>
-<div class="toolbar">
-<button id="connect" disabled>Conectar</button><button id="disconnect" class="secondary" disabled>Desconectar</button>
-<button id="cad" class="secondary" disabled>Ctrl+Alt+Supr</button><button id="fullscreen" class="secondary">Pantalla completa</button>
-<label><input id="readonly" type="checkbox" checked style="width:auto"> Solo visualizar</label>
-<label><input id="auto" type="checkbox" checked style="width:auto"> Reconexión automática</label>
-<button id="screenshot" class="secondary" disabled>Descargar captura</button>
-<span id="status" role="status" aria-live="polite">Comprobando…</span></div>
-<form id="credentials" hidden><label>Contraseña VNC<input id="password" type="password" autocomplete="off" required></label><button class="secondary" type="button" id="toggle-password" aria-pressed="false">Mostrar clave</button><button>Conectar con contraseña</button><button class="secondary" type="button" id="cancel">Cancelar</button></form>
-<div id="screen"><div id="placeholder">Pulsa Conectar para iniciar una sesión.</div></div>
-<p id="detail">Solo personal autorizado · No se abren puertos VNC · Credenciales VNC en memoria de esta pestaña · Las capturas son manuales y se descargan únicamente en este equipo.</p>
-</main><script type="module" src="remote.js"></script></body></html>
+<script src="theme.js?v=1"></script><link rel="stylesheet" href="ops.css?v=8"><link rel="stylesheet" href="remote.css?v=1">
+</head>
+<body class="remote-page">
+<main class="remote-workspace" id="remote-workspace">
+  <header class="viewer-header">
+    <div class="viewer-identification"><a class="viewer-back" id="back" href="/ops.html" title="Volver al panel" aria-label="Volver al panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg><span>Volver</span></a><div class="viewer-name"><div class="eyebrow">GTOTEMS · CONTROL REMOTO</div><h1 id="device">Control remoto</h1><p id="address">Comprobando permisos…</p></div></div>
+    <div class="viewer-heading-actions"><span id="status" role="status" aria-live="polite">Comprobando…</span><button type="button" class="theme-toggle" data-theme-toggle aria-label="Cambiar tema"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Modo oscuro</span></button></div>
+  </header>
+  <div class="viewer-toolbar" aria-label="Controles de la sesión">
+    <div class="toolbar-group"><button id="connect" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7z"/></svg>Conectar</button><button id="disconnect" class="secondary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>Desconectar</button></div>
+    <div class="toolbar-group"><label class="viewer-check"><input id="readonly" type="checkbox" checked> Solo visualizar</label><button id="cad" class="secondary" disabled>Ctrl+Alt+Supr</button><label class="viewer-check"><input id="auto" type="checkbox" checked> Reconexión automática</label></div>
+    <div class="toolbar-group toolbar-display"><button id="screenshot" class="secondary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v12H4z"/><circle cx="12" cy="13" r="3"/></svg>Captura</button><button id="fullscreen" class="secondary" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg><span id="fullscreen-label">Pantalla completa</span></button></div>
+  </div>
+  <section class="viewer-stage" aria-label="Pantalla del tótem">
+    <div id="screen"><div id="placeholder"><span class="placeholder-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg></span><strong id="placeholder-title">Sesión remota</strong><span id="placeholder-text">Pulsa Conectar para iniciar una sesión.</span></div></div>
+    <form id="credentials" hidden><div class="credential-heading"><h2>Autenticación VNC</h2><p>Introduce la contraseña de acceso remoto del tótem.</p></div><label for="password">Contraseña VNC</label><div class="credential-field"><input id="password" type="password" autocomplete="off" required><button class="secondary" type="button" id="toggle-password" aria-pressed="false">Mostrar clave</button></div><div class="credential-actions"><button>Conectar</button><button class="secondary" type="button" id="cancel">Cancelar</button></div></form>
+  </section>
+  <footer class="viewer-footer"><p id="detail">Conexión segura por SSH · Durante el mantenimiento, nadie debe utilizar el tótem.</p><span>GTotems / SAT</span></footer>
+</main><script type="module" src="remote.js?v=2"></script></body></html>

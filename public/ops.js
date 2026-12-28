@@ -71,7 +71,7 @@
       const grid=el('div','action-grid');
       const available=window.GTotemsActions.ordered([{key:'remoto',label:'Abrir control remoto'},...actions]);
       for(const a of available){
-        const tile=window.GTotemsActions.tile(a,()=>{if(a.key==='remoto')openDetail(id,true);else bulk([id],a.key,'inline');},actionState(id,a.key),busy&&a.key!=='remoto');
+        const tile=window.GTotemsActions.tile(a,()=>{if(a.key==='remoto')openRemote(id);else bulk([id],a.key,'inline');},actionState(id,a.key),busy&&a.key!=='remoto');
         tile.dataset.actionKey=a.key;grid.append(tile);
       }
       panel.append(grid);
@@ -127,9 +127,9 @@
     }catch(e){if(box.dataset.request===String(marker))box.replaceChildren(el('p','bad','No se pudo cargar el historial: '+e.message));}
   }
   function openRemote(id){
-    const url='/remote.html?id='+encodeURIComponent(id);$('remote-new').href=url;const frame=el('iframe');frame.title='Control remoto del tótem';frame.src=url;frame.setAttribute('allowfullscreen','');$('remote-frame').replaceChildren(frame);$('remote-panel').hidden=false;
+    location.assign('/remote.html?id='+encodeURIComponent(id));
   }
-  function openDetail(id,remote=false){const d=devices.find(x=>String(x.id)===id);if(!d)return;activeId=id;$('detail-title').textContent=d.name||'Tótem '+id;$('detail-sub').textContent=[d.ip,d.client,d.location,d.network].filter(Boolean).join(' · ');show('detail-error','');$('remote-frame').replaceChildren();$('remote-panel').hidden=true;renderDetail(d);$('detail').showModal();loadHistory('detail-history',id);if(remote)openRemote(id);}
+  function openDetail(id){const d=devices.find(x=>String(x.id)===id);if(!d)return;activeId=id;$('detail-title').textContent=d.name||'Tótem '+id;$('detail-sub').textContent=[d.ip,d.client,d.location,d.network].filter(Boolean).join(' · ');show('detail-error','');renderDetail(d);$('detail').showModal();loadHistory('detail-history',id);}
   function renderDetailInfo(d,info){info.replaceChildren(badge(deviceState(d)),services(d),metrics(d,true),el('p','','Última respuesta: '+date(d.lastSeen)+' · Última comprobación: '+date(d.checkedAt)));if(d.ssh?.error)info.append(el('div','notice error','SSH: '+d.ssh.error+(d.ssh.retryAfter?' · Próxima comprobación: '+date(d.ssh.retryAfter):'')));if(Array.isArray(d.alerts))for(const a of d.alerts)info.append(el('div','alert',alertText(a)));}
   function renderDetail(d) {
     const id=String(d.id),body=$('detail-body');body.replaceChildren();const info=el('div');info.id='detail-info';renderDetailInfo(d,info);body.append(info);
@@ -178,8 +178,8 @@
   $('refresh').onclick=async()=>{$('refresh').disabled=true;try{await api('/api/ops/refresh',{});await loadOverview();}catch(e){show('error','No se pudo solicitar la actualización: '+e.message,true);}finally{$('refresh').disabled=false;}};
   $('history-all').onclick=()=>{$('history-dialog').showModal();loadHistory('history-body');};
   $('close-history').onclick=()=>$('history-dialog').close();$('close-detail').onclick=()=>$('detail').close();
-  $('detail').addEventListener('close',()=>{activeId=null;$('remote-frame').replaceChildren();$('detail-body').replaceChildren();});
+  $('detail').addEventListener('close',()=>{activeId=null;$('detail-body').replaceChildren();});
   $('cancel-confirm').onclick=()=>resolveConfirm(false);$('accept-confirm').onclick=()=>resolveConfirm(true);$('confirm-dialog').addEventListener('cancel',e=>{e.preventDefault();resolveConfirm(false);});
-  (async()=>{try{me=await api('/api/me');if(!['admin','technician'].includes(me.role))throw Error('Esta vista solo está disponible para personal autorizado.');$('account').textContent=me.display_name||me.username||'Usuario';$('account-role').textContent=me.role==='admin'?'Administrador':'Técnico';$('account-avatar').textContent=(me.display_name||me.username||'GV').slice(0,2).toUpperCase();$('tech-nav').hidden=me.role!=='technician';$('main').hidden=false;await Promise.all([loadOverview(),loadActions(),setupAdmin().catch(e=>show('ops-admin-error','No se pudo cargar la gestión: '+e.message,true))]);setInterval(loadOverview,8000);}
+  (async()=>{try{me=await api('/api/me');if(!['admin','technician'].includes(me.role))throw Error('Esta vista solo está disponible para personal autorizado.');$('account').textContent=me.display_name||me.username||'Usuario';$('account-role').textContent=me.role==='admin'?'Administrador':'Técnico';$('account-avatar').textContent=(me.display_name||me.username||'GV').slice(0,2).toUpperCase();$('tech-nav').hidden=me.role!=='technician';$('main').hidden=false;if(typeof location!=='undefined'){const requested=new URLSearchParams(location.search).get('device');if(requested&&/^\d+$/.test(requested))expandedId=requested;}await Promise.all([loadOverview(),loadActions(),setupAdmin().catch(e=>show('ops-admin-error','No se pudo cargar la gestión: '+e.message,true))]);setInterval(loadOverview,8000);}
   catch(e){$('access-error').hidden=false;$('access-error').textContent=e.message;const l=el('a','',' Volver al acceso');l.href='/';$('access-error').append(l);}})();
 })();

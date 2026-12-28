@@ -5,6 +5,7 @@ const id=new URLSearchParams(location.search).get('id');
 const maxRetries=8;
 let rfb=null, password='', info=null, timer=null, stopped=true, reached=false, retries=0, generation=0, live=false, stableTimer=null;
 function status(msg,kind=''){ $('status').textContent=msg; $('status').className=kind; }
+function placeholder(title,text,show=true){$('placeholder-title').textContent=title;$('placeholder-text').textContent=text;$('placeholder').hidden=!show;}
 function controls(){
   $('connect').disabled=!info?.knownHost || !stopped;
   $('disconnect').disabled=stopped;
@@ -20,8 +21,7 @@ function finish(msg,kind=''){
   clearTimeout(stableTimer); stableTimer=null;
   clearCredentials();password='';live=false;
   if(rfb){try{rfb.disconnect()}catch{}rfb=null;}
-  $('placeholder').hidden=false;
-  $('placeholder').textContent='Pulsa Conectar para iniciar una sesión.';
+  placeholder(kind==='error'?'Conexión interrumpida':'Sesión remota',kind==='error'?msg:'Pulsa Conectar para iniciar una sesión.');
   status(msg,kind);controls();
 }
 function cancel(){finish('Desconectado');}
@@ -43,14 +43,14 @@ async function schedule(){
   ++retries;
   const delay=Math.min(30000, 3000*retries);
   status('Reconectando en '+Math.round(delay/1000)+' s · '+retries+'/'+maxRetries);
-  $('placeholder').textContent='Se perdió la conexión. Intentando recuperar la pantalla…';
+  placeholder('Reconectando…','Se perdió la conexión. Intentando recuperar la pantalla…');
   timer=setTimeout(()=>open(),delay);
 }
 function open(){
   if(stopped || !info?.knownHost)return; timer=null;
   const current=++generation;
   if(rfb){try{rfb.disconnect()}catch{}}
-  $('placeholder').hidden=true;
+  placeholder('Conectando…','Abriendo el túnel seguro SSH.');
   const url=(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/ws/admin/remote/'+id;
   status('Abriendo túnel SSH…');
   let client, submitted=Boolean(password);
@@ -63,13 +63,13 @@ function open(){
     reached=true;live=true;
     // Do not reset the retry budget until the connection has remained stable.
     clearTimeout(stableTimer);stableTimer=setTimeout(()=>{if(current===generation&&live)retries=0},60000);
-    clearCredentials();status($('readonly').checked?'Conectado · Solo visualizar':'Conectado · Control activo','live');controls();
+    clearCredentials();$('placeholder').hidden=true;status($('readonly').checked?'Conectado · Solo visualizar':'Conectado · Control activo','live');controls();
   });
   client.addEventListener('credentialsrequired',()=>{
     if(current!==generation || stopped)return;
     if(submitted){failed('VNC solicita otra autenticación. Revisa la clave.');return;}
     status('Introduce la contraseña VNC');
-    $('credentials').hidden=false;$('password').focus();
+    placeholder('Autenticación requerida','');$('credentials').hidden=false;$('password').focus();
   });
   client.addEventListener('securityfailure',()=>{
     if(current!==generation)return;
@@ -101,7 +101,8 @@ $('readonly').addEventListener('change',()=>{
 });
 $('auto').addEventListener('change',()=>{if(!$('auto').checked && timer){clearTimeout(timer);timer=null;if(!live)failed('Reconexión cancelada')}});
 $('cad').addEventListener('click',()=>{if(live && !$('readonly').checked && rfb && confirm('¿Enviar Ctrl+Alt+Supr al tótem?'))rfb.sendCtrlAltDel()});
-$('fullscreen').addEventListener('click',()=>{if(document.fullscreenElement)document.exitFullscreen();else $('screen').requestFullscreen().catch(()=>status('Pantalla completa no disponible'))});
+$('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('remote-workspace').requestFullscreen();}catch{status('Pantalla completa no disponible')}});
+document.addEventListener('fullscreenchange',()=>{const full=Boolean(document.fullscreenElement);$('fullscreen-label').textContent=full?'Salir de pantalla completa':'Pantalla completa';$('fullscreen').setAttribute('aria-pressed',String(full));});
 $('screenshot').addEventListener('click',()=>{
   if(!live||!rfb)return;
   try {
@@ -123,7 +124,7 @@ async function init(){
     if(!id || !/^\d{1,9}$/.test(id))throw Error('Selecciona un tótem desde el panel.');
     const r=await fetch('/api/admin/totems/'+id+'/remote-info',{cache:'no-store'});
     if(!r.ok)throw Error('El control remoto no está habilitado o el tótem no existe.');
-    info=await r.json();$('device').textContent=info.name;$('address').textContent=info.ip+' · SSH '+info.sshPort;
+    info=await r.json();$('back').href='/ops.html?device='+encodeURIComponent(id);$('device').textContent=info.name;$('address').textContent=info.ip+' · SSH '+info.sshPort;
     if(!info.knownHost) {
       $('detail').textContent='Falta verificar la identidad SSH del equipo. Verifica la huella contra el equipo desde OpenSSH en este PC y vuelve a abrir esta página.';
       status('Identidad del host sin verificar','error');return;

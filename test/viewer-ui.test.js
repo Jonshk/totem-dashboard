@@ -1,0 +1,29 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const read=f=>fs.readFileSync(path.join(__dirname,'../public',f),'utf8');
+
+test('remote workspace is standalone, with a viewport-fit screen and no nested iframe',()=>{
+ const html=read('remote.html'),css=read('remote.css'),ops=read('ops.html');
+ assert.doesNotMatch(ops,/id="remote-frame"|id="remote-panel"|<iframe/);
+ assert.match(html,/id="remote-workspace"/);assert.match(html,/id="status" role="status"/);
+ assert.match(css,/grid-template-rows:auto auto minmax\(0,1fr\) auto/);
+ assert.match(css,/\.remote-page\{height:100vh;height:100dvh;min-height:0;overflow:hidden/);
+ assert.match(css,/\.remote-workspace:fullscreen/);
+ assert.match(read('ops.js'),/location\.assign\('\/remote\.html\?id='/);
+});
+
+test('fullscreen toggles the workspace without disconnecting the viewer and returns to selected device',async()=>{
+ const nodes=new Map(),events={};let fullCount=0,exitCount=0;
+ const document={fullscreenElement:null,addEventListener:(key,fn)=>events[key]=fn,getElementById(id){
+  if(!nodes.has(id))nodes.set(id,{textContent:'',checked:true,attrs:{},events:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,fn){this.events[k]=fn},focus(){},async requestFullscreen(){fullCount++;document.fullscreenElement=this;events.fullscreenchange()}});
+  return nodes.get(id);
+ },async exitFullscreen(){exitCount++;document.fullscreenElement=null;events.fullscreenchange()}};
+ const ctx={document,URLSearchParams,location:{search:'?id=7',replace(){throw Error('unexpected redirect')}},addEventListener(){},fetch:async(url)=>({ok:true,json:async()=>url==='/api/me'?{role:'admin'}:{name:'Prueba',ip:'10.0.0.7',sshPort:22,knownHost:true}})};
+ vm.runInNewContext(read('remote.js').replace(/^import .*?;\n/,'const RFB=class {};\n'),ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ const $=id=>document.getElementById(id);assert.equal($('back').href,'/ops.html?device=7');assert.equal($('connect').disabled,false);
+ await $('fullscreen').events.click();assert.equal(fullCount,1);assert.equal($('fullscreen-label').textContent,'Salir de pantalla completa');assert.equal($('fullscreen').attrs['aria-pressed'],'true');
+ await $('fullscreen').events.click();assert.equal(exitCount,1);assert.equal($('fullscreen-label').textContent,'Pantalla completa');assert.equal($('connect').disabled,false);
+});
