@@ -12,9 +12,10 @@ function controls(){
   $('cad').disabled=!live || $('readonly').checked;
   $('screenshot').disabled=!live;
 }
+function setPasswordEye(visible){const eye=$('toggle-password'),label=visible?'Ocultar contraseña':'Mostrar contraseña';eye.setAttribute('aria-pressed',String(visible));eye.setAttribute('aria-label',label);eye.title=label;}
 function clearCredentials(){
   $('credentials').hidden=true;$('password').value='';$('password').type='password';
-  $('toggle-password').setAttribute('aria-pressed','false');$('toggle-password').textContent='Mostrar clave';
+  setPasswordEye(false);
 }
 function finish(msg,kind=''){
   stopped=true; generation++; clearTimeout(timer); timer=null;
@@ -114,7 +115,7 @@ $('screenshot').addEventListener('click',()=>{
 });
 $('toggle-password').addEventListener('click',()=>{
   const visible=$('password').type==='password';$('password').type=visible?'text':'password';
-  $('toggle-password').setAttribute('aria-pressed',String(visible));$('toggle-password').textContent=visible?'Ocultar clave':'Mostrar clave';
+  setPasswordEye(visible);
 });
 addEventListener('pagehide',cancel);
 async function init(){

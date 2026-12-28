@@ -50,3 +50,17 @@ test('Ctrl+Alt+Supr is sent directly only in an active control session',async()=
  $('cad').events.click();assert.equal(sends,1);
  $('disconnect').events.click();$('cad').events.click();assert.equal(sends,1);
 });
+
+test('VNC password eye is inline and accessible in both states',async()=>{
+ const html=read('remote.html'),css=read('remote.css');
+ assert.match(html,/class="credential-field"><input[^>]*type="password"[^>]*><button class="password-eye"/);
+ assert.match(html,/aria-label="Mostrar contraseña"/);assert.match(css,/\.credential-field \.password-eye\{position:absolute/);
+ const nodes=new Map();
+ const document={addEventListener(){},getElementById(id){if(!nodes.has(id))nodes.set(id,{type:id==='password'?'password':'',attrs:{},events:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,fn){this.events[k]=fn},focus(){}});return nodes.get(id)}};
+ const ctx={document,URLSearchParams,location:{search:'?id=7'},addEventListener(){},fetch:async(url)=>({ok:true,json:async()=>url==='/api/me'?{role:'admin'}:{name:'Prueba',ip:'10.0.0.7',sshPort:22,knownHost:true}})};
+ vm.runInNewContext(read('remote.js').replace(/^import .*?;\n/,'const RFB=class {};\n'),ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ const $=id=>document.getElementById(id);const eye=$('toggle-password'),field=$('password');
+ field.value='fixture';eye.events.click();assert.equal(field.type,'text');assert.equal(eye.attrs['aria-label'],'Ocultar contraseña');assert.equal(field.value,'fixture');
+ eye.events.click();assert.equal(field.type,'password');assert.equal(eye.attrs['aria-label'],'Mostrar contraseña');
+});

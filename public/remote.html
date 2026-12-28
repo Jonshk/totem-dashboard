@@ -2,7 +2,7 @@
 <html lang="es">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GTotems | Control remoto</title>
-<script src="theme.js?v=1"></script><link rel="stylesheet" href="ops.css?v=8"><link rel="stylesheet" href="remote.css?v=1">
+<script src="theme.js?v=1"></script><link rel="stylesheet" href="ops.css?v=8"><link rel="stylesheet" href="remote.css?v=2">
 </head>
 <body class="remote-page">
 <main class="remote-workspace" id="remote-workspace">
@@ -17,7 +17,7 @@
   </div>
   <section class="viewer-stage" aria-label="Pantalla del tótem">
     <div id="screen"><div id="placeholder"><span class="placeholder-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg></span><strong id="placeholder-title">Sesión remota</strong><span id="placeholder-text">Pulsa Conectar para iniciar una sesión.</span></div></div>
-    <form id="credentials" hidden><div class="credential-heading"><h2>Autenticación VNC</h2><p>Introduce la contraseña de acceso remoto del tótem.</p></div><label for="password">Contraseña VNC</label><div class="credential-field"><input id="password" type="password" autocomplete="off" required><button class="secondary" type="button" id="toggle-password" aria-pressed="false">Mostrar clave</button></div><div class="credential-actions"><button>Conectar</button><button class="secondary" type="button" id="cancel">Cancelar</button></div></form>
+    <form id="credentials" hidden><div class="credential-heading"><h2>Autenticación VNC</h2><p>Introduce la contraseña de acceso remoto del tótem.</p></div><label for="password">Contraseña VNC</label><div class="credential-field"><input id="password" type="password" autocomplete="off" required><button class="password-eye" type="button" id="toggle-password" aria-label="Mostrar contraseña" title="Mostrar contraseña" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/><path class="eye-slash" d="M4 4l16 16"/></svg></button></div><div class="credential-actions"><button>Conectar</button><button class="secondary" type="button" id="cancel">Cancelar</button></div></form>
   </section>
   <footer class="viewer-footer"><p id="detail">Conexión segura por SSH · Durante el mantenimiento, nadie debe utilizar el tótem.</p><span>GTotems / SAT</span></footer>
-</main><script type="module" src="remote.js?v=3"></script></body></html>
+</main><script type="module" src="remote.js?v=4"></script></body></html>
