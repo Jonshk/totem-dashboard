@@ -31,13 +31,20 @@
     if(!number(v)||v<0)return '—';const s=Math.floor(Number(v)); return Math.floor(s/86400)+'d '+Math.floor(s%86400/3600)+'h '+Math.floor(s%3600/60)+'m';
   }
   function date(v) { if(v===null||v===undefined||v==='')return '—';const d=new Date(v);return Number.isNaN(d.getTime())?'—':d.toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}); }
-  if(typeof module!=='undefined') module.exports={rawStatus,state,deviceState,matches,grouped,measure,uptime,date};
+  function inventoryGroups(result){
+    const labels={camera:'Cámaras',microphone:'Micrófonos',touch:'Pantallas táctiles',image:'Otros dispositivos de imagen'};
+    return Object.entries(labels).map(([kind,label])=>{
+      const items=Array.isArray(result?.items)?result.items.filter(x=>x.kind===kind):[];
+      return {kind,label,items,status:result?.error?'No disponible':!Array.isArray(result?.items)?'Sin consultar':items.length?'Detectado por Windows':'No detectado por Windows'};
+    });
+  }
+  if(typeof module!=='undefined') module.exports={rawStatus,state,deviceState,matches,grouped,measure,uptime,date,inventoryGroups};
   if(typeof document==='undefined')return;
   const $=id=>document.getElementById(id);
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n};
   const btn=(txt,fn,cls='secondary')=>{const n=el('button',cls,txt);n.type='button';n.onclick=fn;return n};
   let me=null, devices=[], actions=[], selected=new Set(), activeId=null, polling=false, busy=false, historyVersion=0, confirmResolve=null, adminReady=false, expandedId=null, detailTab='state', returnScroll=0;
-  const actionStates=new Map(), inlineResults=new Map();
+  const actionStates=new Map(), inlineResults=new Map(), inventories=new Map(), inventoryPending=new Set();
   const actionState=(id,key)=>actionStates.get(id)?.get(key)||'';
   function setActionState(id,key,status){if(!actionStates.has(id))actionStates.set(id,new Map());actionStates.get(id).set(key,status);}
   function show(id,msg,err=false) {const n=$(id);n.hidden=!msg;n.textContent=msg||'';n.classList.toggle('error',err);}
@@ -150,13 +157,40 @@
     document.body?.classList.toggle('detail-mode',false);$('detail-config').replaceChildren();$('detail-commands').replaceChildren();show('detail-error','');
     window.scrollTo?.(0,returnScroll);
   }
+  function renderInventory(d){
+    const id=String(d.id),result=inventories.get(id),pending=inventoryPending.has(id);
+    const box=el('section','detail-service-box peripheral-box'),header=el('div','peripheral-header'),intro=el('div');
+    intro.append(el('h3','','Cámaras y periféricos'),el('p','','Inventario de Windows, sin abrir cámara ni micrófono.'));
+    const check=btn(pending?'Consultando…':'Consultar periféricos',async()=>{
+      if(inventoryPending.has(id)||!await ask('Consultar el hardware de '+(d.name||id)+'? No se abrirá la cámara ni se capturará sonido.'))return;
+      inventoryPending.add(id);if(activeId===id)renderDetailInfo(d,$('detail-info'));
+      try{const data=await api('/api/ops/totems/'+encodeURIComponent(id)+'/peripherals',{confirmed:true});
+        if(!Array.isArray(data.items))throw Error('Respuesta de inventario no válida.');
+        inventories.set(id,{items:data.items,checkedAt:data.checkedAt});
+      }catch(e){inventories.set(id,{error:e.message});}
+      finally{inventoryPending.delete(id);const current=devices.find(x=>String(x.id)===id);if(activeId===id&&current)renderDetailInfo(current,$('detail-info'));}
+    });
+    check.disabled=pending;header.append(intro,check);box.append(header);
+    const grid=el('div','peripheral-grid');
+    const statusLabels={OK:'Sin error de dispositivo',Error:'Error de dispositivo',Degraded:'Estado degradado',Unknown:'Estado desconocido'};
+    for(const group of inventoryGroups(result)){
+      const card=el('div','peripheral-card');card.append(el('h4','',group.label),el('span','badge '+(group.items.length?'online':'unknown'),group.status));
+      for(const item of group.items){const row=el('div','peripheral-device');row.append(el('strong','',item.name),el('small','',statusLabels[item.status]||'Estado desconocido'));card.append(row);}
+      grid.append(card);
+    }
+    box.append(grid);
+    if(result?.error)box.append(el('p','notice error',result.error+'. No se puede determinar la presencia del hardware.'));
+    else if(result?.checkedAt)box.append(el('p','peripheral-note','Consultado: '+date(result.checkedAt)+'. No detectado no descarta hardware ausente del inventario de Windows.'));
+    else box.append(el('p','peripheral-note','Solo consulta bajo demanda; no se ejecuta al actualizar el panel.'));
+    return box;
+  }
   function renderDetailInfo(d,info){
     $('detail-header-status').replaceChildren(badge(deviceState(d)));
     const stats=el('div','detail-stats');const m=d.metrics||{};
     stats.append(metric('CPU',measure(m.cpuPct,'%')),metric('RAM',measure(m.ramPct,'%')),metric('Disco libre',measure(m.diskFreePct,'%')),metric('Temperatura',measure(m.temperatureC,' °C')),metric('Tiempo activo',uptime(m.uptimeSeconds)),metric('Latencia SSH',measure(d.ssh?.latencyMs,' ms')),metric('Disco libre (GB)',measure(m.diskFreeGB,' GB')),metric('Último arranque',date(m.lastBoot)));
     const serviceBox=el('div','detail-service-box');serviceBox.append(el('h3','','Servicios del equipo'),services(d));
     const time=el('div','detail-time');time.append(metric('Última respuesta',date(d.lastSeen)),metric('Última comprobación',date(d.checkedAt)));
-    info.replaceChildren(serviceBox,stats,time);
+    info.replaceChildren(serviceBox,stats,time,renderInventory(d));
     if(d.telemetryError)info.append(el('div','notice','SSH en línea · '+d.telemetryError));else if(d.metricsLimited)info.append(el('div','notice','Consulta básica: WMI no está disponible con esta cuenta. Las métricas sin permiso aparecen como desconocidas.'));
     if(d.ssh?.error)info.append(el('div','notice error','SSH: '+d.ssh.error+(d.ssh.retryAfter?' · Próxima comprobación: '+date(d.ssh.retryAfter):'')));
     if(Array.isArray(d.alerts))for(const a of d.alerts)info.append(el('div','alert',alertText(a)));

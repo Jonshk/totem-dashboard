@@ -2,6 +2,38 @@
 const {NodeSSH}=require('node-ssh');
 const {connectionError,exitMessage,cleanOutput}=require('./ssh-diagnostics');
 const ps = script => 'powershell.exe -NoProfile -NonInteractive -EncodedCommand '+Buffer.from(script,'utf16le').toString('base64');
+// Inventory is an explicit, read-only operator action. It never opens a camera,
+// microphone or touch input, and is not part of the automatic monitor.
+const peripheralCommand=ps(`
+$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+$d=@(Get-PnpDevice -PresentOnly -ErrorAction Stop | Where-Object {
+  $_.Class -in 'Camera','Image' -or
+  ($_.Class -eq 'AudioEndpoint' -and $_.FriendlyName -match 'microphone|micr.fono|microphone array') -or
+  ($_.Class -eq 'HIDClass' -and $_.FriendlyName -match 'touch screen|touchscreen|pantalla t.ctil')
+} | Select-Object -First 101 Class,FriendlyName,Status)
+ConvertTo-Json -InputObject $d -Compress
+exit 0
+`);
+function parsePeripherals(raw){
+ if(typeof raw!=='string'||raw.length>32768)throw Error('Inventario no válido');
+ let rows;try{rows=JSON.parse(raw.trim().replace(/^\uFEFF/,''));}catch{throw Error('Inventario no válido');}
+ if(!Array.isArray(rows)||rows.length>100)throw Error('Inventario no válido');
+ const items=[];
+ for(const r of rows){
+  if(!r||typeof r!=='object'||!['Camera','Image','AudioEndpoint','HIDClass'].includes(r.Class))throw Error('Inventario no válido');
+  const name=typeof r.FriendlyName==='string'?r.FriendlyName.replace(/[\x00-\x1f\x7f]/g,' ').slice(0,200).trim():'';
+  let kind;
+  if(r.Class==='Camera')kind='camera';
+  else if(r.Class==='Image')kind=/camera|webcam|c.mara|video/i.test(name)?'camera':'image';
+  else if(r.Class==='AudioEndpoint'&&/microphone|micr.fono/i.test(name))kind='microphone';
+  else if(r.Class==='HIDClass'&&/touch screen|touchscreen|pantalla t.ctil/i.test(name))kind='touch';
+  else continue;
+  const status=['OK','Error','Degraded','Unknown'].find(s=>s.toLowerCase()===String(r.Status).toLowerCase())||'Unknown';
+  items.push({kind,name:name||'Dispositivo sin nombre',status});
+ }
+ return items;
+}
 const ACTIONS=Object.freeze({
   ver_estado:{label:'Estado del equipo',cmd:ps(`
 $ErrorActionPreference='Stop'
@@ -164,6 +196,30 @@ function installActions({app,pool,requireOperator,requireAdmin,sshOptions,audit,
    } finally {totems.forEach(t=>active.delete(String(t.id)));}
   } catch {res.status(500).json({error:'No se completó el registro de la operación. Verifica antes de repetir.'});}
  });
+ app.post('/api/ops/totems/:id/peripherals',requireOperator,async(req,res)=>{
+  const u=user(req),id=req.params.id;
+  if(!u||!['admin','technician'].includes(u.role))return res.status(403).json({error:'Sin permiso'});
+  if(!validId(id)||req.body?.confirmed!==true)return res.status(400).json({error:'Confirma la consulta del inventario'});
+  // The disabled-monitor flag is also respected by this new diagnostic.
+  if(process.env.PILOT_MONITOR_DISABLED==='1')return res.status(403).json({error:'Consultas remotas desactivadas en esta sesión de pruebas.'});
+  try{
+   const t=await getTotem(id);
+   if(!t||!permitted(u,t))return res.status(404).json({error:'Equipo no encontrado'});
+   if(active.has(String(t.id)))return res.status(409).json({error:'Operación en curso'});
+   active.add(String(t.id));
+   try{
+    let items=[],error=null;
+    try{
+     const r=await execute(t,peripheralCommand);
+     if(r.code!==0)error=exitMessage(r.code,r.signal,r.stderr);
+     else items=parsePeripherals(r.stdout);
+    }catch(e){error=e.message||'Inventario no disponible';}
+    await safeAudit(u,t,'inventario_perifericos',!error,error?'Inventario no disponible.':'Inventario de periféricos consultado.');
+    if(error)return res.status(409).json({ok:false,error});
+    res.json({ok:true,checkedAt:new Date().toISOString(),items});
+   }finally{active.delete(String(t.id));}
+  }catch{res.status(500).json({error:'No se pudo consultar el inventario'});}
+ });
  app.post('/api/ops/totems/:id/install-vnc',requireAdmin,async(req,res)=>{
   const u=user(req),{vncPassword,adminPassword,confirmed}=req.body||{},id=req.params.id;
   if(!u||u.role!=='admin')return res.status(403).json({error:'Solo admin'});
@@ -188,4 +244,4 @@ function installActions({app,pool,requireOperator,requireAdmin,sshOptions,audit,
   } catch {res.status(500).json({ok:false,error:'No se pudo registrar la instalación; revisar antes de repetir.'});}
  });
 }
-module.exports={installActions,installCommand,ACTIONS};
+module.exports={installActions,installCommand,ACTIONS,peripheralCommand,parsePeripherals};

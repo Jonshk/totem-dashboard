@@ -108,3 +108,33 @@ test('installer command fits Windows cmdline limit and retains phase-specific fa
  const bad=await n.request('POST','/api/ops/totems/:id/install-vnc',{vncPassword:'Test1234',adminPassword:'Test5678',confirmed:true},{id:'1'});
  assert.match(bad.json.message,/código 1/);assert.doesNotMatch(JSON.stringify(bad),/private/);
 });
+
+test('peripheral inventory is explicit, read-only, scoped and safely classified',async()=>{
+ const {peripheralCommand,parsePeripherals}=require('../ops-actions');
+ const script=Buffer.from(peripheralCommand.split(' ').pop(),'base64').toString('utf16le');
+ assert.match(script,/Get-PnpDevice -PresentOnly -ErrorAction Stop/);
+ assert.doesNotMatch(script,/Start-Process|Set-PnpDevice|Enable-PnpDevice|VideoCapture|Get-Camera|CapturePhoto/);
+ const sampleRows=[{Class:'Camera',FriendlyName:'USB Camera',Status:'OK'},{Class:'Image',FriendlyName:'Scanner',Status:'OK'},{Class:'AudioEndpoint',FriendlyName:'Micrófono USB',Status:'Error'},{Class:'HIDClass',FriendlyName:'HID-compliant touch screen',Status:'Unknown'}];
+ assert.deepEqual(parsePeripherals(JSON.stringify(sampleRows)).map(x=>x.kind),['camera','image','microphone','touch']);
+ assert.deepEqual(parsePeripherals('[]'),[]);
+ assert.throws(()=>parsePeripherals('malformed'));
+ assert.throws(()=>parsePeripherals('[{"Class":"Network","FriendlyName":"private"}]'));
+ const path='/api/ops/totems/:id/peripherals',body={confirmed:true};
+ const f=fixture('technician',{result:{code:0,stdout:JSON.stringify(sampleRows)}});
+ assert.equal((await f.request('POST',path,{}, {id:'1'})).status,400);
+ assert.equal((await f.request('POST',path,body,{id:'2'})).status,404);
+ assert.equal(f.calls.length,0);
+ const old=process.env.PILOT_MONITOR_DISABLED;
+ try{
+  process.env.PILOT_MONITOR_DISABLED='1';
+  assert.equal((await f.request('POST',path,body,{id:'1'})).status,403);
+  assert.equal(f.calls.length,0);
+  delete process.env.PILOT_MONITOR_DISABLED;
+  const r=await f.request('POST',path,body,{id:'1'});
+  assert.equal(r.status,200);assert.equal(r.json.items[0].name,'USB Camera');assert.equal(r.json.items[3].kind,'touch');
+  assert.equal(f.calls[0],peripheralCommand);assert.equal(f.events[0].action,'inventario_perifericos');
+  const g=fixture('admin',{result:{code:1,stderr:'Cannot connect to CIM server. Access denied'}});
+  const err=await g.request('POST',path,body,{id:'1'});assert.equal(err.status,409);assert.match(err.json.error,/Acceso denegado/);assert.equal(err.json.items,undefined);
+  const c=fixture('client');assert.equal((await c.request('POST',path,body,{id:'1'})).status,403);assert.equal(c.calls.length,0);
+ }finally{if(old===undefined)delete process.env.PILOT_MONITOR_DISABLED;else process.env.PILOT_MONITOR_DISABLED=old;}
+});

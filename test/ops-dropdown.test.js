@@ -28,7 +28,7 @@ test('device header expands named action cards; selection and details remain ind
  const requests=[];
  const results={results:[{id:1,ok:false,error:'Windows devolvió código 1',detail:'motivo de prueba'}]};
  let polling,navigated;
- const ctx={document,window:{},location:{search:'',assign:url=>{navigated=url}},URLSearchParams,CSS:{escape:String},setInterval:fn=>{polling=fn},fetch:async(url,opts)=>{requests.push([url,opts]);return {ok:true,json:async()=>url==='/api/me'?{role:'technician',username:'test'}:url==='/api/ops/overview'?overview:url==='/api/ops/actions'?[{key:'ver_estado',label:'Estado del equipo'},{key:'apagar_totem',label:'Apagar',admin_only:true}]:url==='/api/ops/bulk'?results:[]}}};
+ const ctx={document,window:{},location:{search:'',assign:url=>{navigated=url}},URLSearchParams,CSS:{escape:String},setInterval:fn=>{polling=fn},fetch:async(url,opts)=>{requests.push([url,opts]);return {ok:true,json:async()=>url==='/api/me'?{role:'technician',username:'test'}:url==='/api/ops/overview'?overview:url==='/api/ops/actions'?[{key:'ver_estado',label:'Estado del equipo'},{key:'apagar_totem',label:'Apagar',admin_only:true}]:url==='/api/ops/bulk'?results:url==='/api/ops/totems/1/peripherals'?{ok:true,checkedAt:'2026-12-28T15:00:00Z',items:[{kind:'camera',name:'USB Camera',status:'OK'}]}:[]}}};
  vm.runInNewContext(read('action-tiles.js'),ctx);vm.runInNewContext(read('ops.js'),ctx);
  await new Promise(resolve=>setImmediate(resolve));
  const header=()=>$('devices').querySelector('[data-toggle-id="1"]'),tiles=()=>$('devices').querySelectorAll('[data-action-key]');
@@ -37,6 +37,15 @@ test('device header expands named action cards; selection and details remain ind
  const row=$('devices').querySelector('.device-row');row.children[0].checked=true;row.children[0].onchange();
  assert.equal(header().attrs['aria-expanded'],'true');assert.match($('selected-count').textContent,/1 seleccionados/);
  row.children[4].onclick();assert.equal($('detail').hidden,false);assert.equal($('overview-view').hidden,true);assert.equal($('detail-title').textContent,'Equipo prueba');
+ const panel=$('detail-info').querySelector('.peripheral-box');
+ assert.ok(panel);assert.equal(panel.querySelectorAll('.peripheral-card').length,4);
+ assert.equal(panel.querySelector('.peripheral-card').children[1].textContent,'Sin consultar');
+ assert.ok(!requests.some(([url])=>url.endsWith('/peripherals')));
+ panel.querySelector('.peripheral-header').children[1].onclick();assert.equal($('confirm-dialog').open,true);$('accept-confirm').onclick();
+ await new Promise(resolve=>setImmediate(resolve));
+ const cards=$('detail-info').querySelectorAll('.peripheral-card');
+ assert.equal(cards[0].children[1].textContent,'Detectado por Windows');assert.equal(cards[0].children[2].children[0].textContent,'USB Camera');
+ assert.equal(cards[1].children[1].textContent,'No detectado por Windows');
  $('detail-tab-actions').onclick();assert.equal($('detail-pane-actions').hidden,false);assert.equal($('detail-pane-state').hidden,true);
  $('detail-tab-history').onclick();assert.equal($('detail-pane-history').hidden,false);
  $('close-detail').onclick();assert.equal($('detail').hidden,true);assert.equal($('overview-view').hidden,false);

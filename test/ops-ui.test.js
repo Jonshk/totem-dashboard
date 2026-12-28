@@ -32,3 +32,11 @@ test('unified operations panel uses native admin sections without classic links'
 test('client portal has corporate branding and no admin controls',()=>{const fs=require('node:fs');const read=n=>fs.readFileSync(require('node:path').join(__dirname,'../public',n),'utf8');const c=read('client.html');assert.match(c,/data-brand-logo/);assert.doesNotMatch(c,/ops-nav|admin-panels/);assert.match(read('index.html'),/client.html/);assert.match(read('ops.html'),/data-brand-logo/);});
 
 test('dark logo is not enclosed in a white box',()=>{const fs=require('node:fs');const read=n=>fs.readFileSync(require('node:path').join(__dirname,'../public',n),'utf8');const css=read('ops.css');assert.doesNotMatch(css,/\.gvam-logo\{[^}]*background:#fff/);assert.match(read('index.html'),/class="login-brand"/);assert.match(read('gvam-logo-dark.svg'),/color-interpolation-filters="sRGB"/);});
+
+test('inventory differentiates not queried, permission failures and actual empty query',()=>{
+ const {inventoryGroups}=require('../public/ops.js');
+ assert.equal(inventoryGroups(undefined)[0].status,'Sin consultar');
+ assert.equal(inventoryGroups({error:'Acceso denegado'})[0].status,'No disponible');
+ assert.equal(inventoryGroups({items:[]})[0].status,'No detectado por Windows');
+ assert.equal(inventoryGroups({items:[{kind:'camera',name:'Cam'}]})[0].status,'Detectado por Windows');
+});
