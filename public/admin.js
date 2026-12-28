@@ -37,24 +37,26 @@ function toggleFullscreenOut(btn) {
 }
 
 function mostrarTab(nombre, btn) {
+  if (document.getElementById("admin-panels")) { window.switchOpsView(nombre); return; }
   document.querySelectorAll('.tabpanel').forEach(function(p){ p.classList.remove('active'); });
   document.querySelectorAll('.tabbtn').forEach(function(b){ b.classList.remove('active'); });
   document.getElementById('tab-' + nombre).classList.add('active');
   btn.classList.add('active');
 }
 
-async function init() {
+async function initAdminPanel() {
   var me = await fetch('/api/me').then(function(r){ return r.ok ? r.json() : null; });
-  if (!me || me.role !== 'admin') { window.location.href = 'index.html'; return; }
-  ACCIONES_CACHE = await fetch('/api/acciones').then(function(r){ return r.json(); });
+  if (!me || me.role !== 'admin') { if (document.getElementById('admin-panels')) throw Error('Acceso reservado a administradores'); window.location.href = 'index.html'; return; }
+  if(!document.getElementById('admin-panels')) ACCIONES_CACHE = await fetch('/api/acciones').then(function(r){ return r.json(); });
   REMOTE_PILOT = await fetch('/api/admin/remote-pilot').then(function(r){return r.ok ? r.json() : {};}).then(function(x){return !!x.enabled;}).catch(function(){return false;});
   if(REMOTE_PILOT){
-    document.getElementById('ops-link').style.display='inline';
+    var opsLink=document.getElementById('ops-link'); if(opsLink)opsLink.style.display='inline';
     ['role-label','c_role','ssh-methods','tech-fields'].forEach(function(id){document.getElementById(id).hidden=false;});
     mostrarMetodoSSH();
   }
   await refrescarRedes();
   await refrescarClientes();
+  pintarTablaRedes();
   await refrescarTotems();
   await refrescarAjustes();
 }
@@ -78,7 +80,7 @@ async function refrescarClientes() {
 function pintarListaClientes() {
   var cont = document.getElementById('listaClientes');
   if (CLIENTES.length === 0) {
-    cont.innerHTML = '<p class="sub">Todavia no hay clientes. Usa "+ Añadir cliente".</p>';
+    cont.innerHTML = '<p class="sub">Todavía no hay usuarios o clientes. Usa "+ Añadir usuario".</p>';
     return;
   }
   cont.innerHTML = CLIENTES.map(function(c) {
@@ -142,6 +144,7 @@ async function borrarCliente(id) {
 }
 
 function pintarFilaTotem(t) {
+  if(document.getElementById('admin-panels')) return '<div class="totem-row"><div class="totem-row-head"><div><div class="tname">'+esc(t.name)+'</div><div class="tmeta">'+esc(t.zerotier_ip)+'</div></div><button class="secondary" onclick="event.stopPropagation(); irAEditarTotem('+Number(t.id)+')">Editar equipo</button></div></div>';
   var abierto = totemAbierto === t.id;
   return '<div class="totem-row">' +
     '<div class="totem-row-head" onclick="event.stopPropagation(); toggleTotemComandos(' + t.id + ')">' +
@@ -250,12 +253,12 @@ function toggleCliente(id) {
 }
 
 function irAEditarTotem(id) {
-  document.querySelectorAll('.tabbtn')[1].click();
+  mostrarTab('totems', document.querySelectorAll('.tabbtn')[1]);
   editarTotem(id);
 }
 
 function nuevoTotemParaCliente(clienteId) {
-  document.querySelectorAll('.tabbtn')[1].click();
+  mostrarTab('totems', document.querySelectorAll('.tabbtn')[1]);
   cancelarEdicionTotem();
   document.getElementById('t_owner').value = clienteId;
 }
@@ -290,11 +293,12 @@ async function refrescarTotems() {
       var red = REDES_CACHE.find(function(n){ return n.zt_network_id === t.zt_network_id; });
       return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.location||'') + '</td><td>' + esc(t.zerotier_ip) + '</td>' +
         '<td>' + esc(red ? red.name : '-') + '</td><td>' + esc(cliente ? cliente.display_name : '-') + '</td>' +
-        '<td>' + (REMOTE_PILOT ? '<button onclick="abrirControlRemoto(' + t.id + ')">Control remoto</button> ' : '') + '<button class="secondary" onclick="editarTotem(' + t.id + ')">Editar</button> ' +
+        '<td>' + (REMOTE_PILOT && !document.getElementById('admin-panels') ? '<button onclick="abrirControlRemoto(' + t.id + ')">Control remoto</button> ' : '') + '<button class="secondary" onclick="editarTotem(' + t.id + ')">Editar</button> ' +
         '<button class="danger" onclick="borrarTotem(' + t.id + ')">Borrar</button></td></tr>';
     }).join('');
   pintarListaClientes();
-  comprobarTodosLosEstados();
+  if(document.getElementById('admin-panels')) document.dispatchEvent(new Event('gvam:inventory-changed'));
+  else comprobarTodosLosEstados();
 }
 
 function comprobarTodosLosEstados() {
@@ -520,5 +524,4 @@ async function logout() {
   window.location.href = 'index.html';
 }
 
-init();
-setInterval(comprobarTodosLosEstados, 10000);
+if (!document.getElementById('admin-panels')) { initAdminPanel(); setInterval(comprobarTodosLosEstados, 10000); }

@@ -213,8 +213,8 @@ carpetas puede descifrarlas: para producción usa una bóveda gestionada y ACL.
 - Admin: todos los equipos, administración y alta de clientes/técnicos.
   El cliente conserva sus equipos y acciones limitadas. Un técnico sólo
   recibe acceso a los tótems que tiene asignados, independientemente del
-  cliente propietario. En Administración añade un usuario como Técnico y
-  asígnalo en la ficha del tótem. La autenticación se verifica en servidor,
+  cliente propietario. En la pestaña Usuarios y clientes añade un usuario como Técnico y
+  asígnalo desde Gestionar tótems. El administrador tiene Resumen, Gestionar tótems, Usuarios y clientes, Redes y Ajustes integrados en la misma página. La autenticación se verifica en servidor,
   no sólo en botones. El visor se autoriza de nuevo durante la sesión.
 - Operaciones: agrupa y filtra por cliente/red/ubicación, estados de SSH,
   Chrome, ZeroTier y TightVNC, CPU/RAM/disco/uptime/temperatura cuando Windows

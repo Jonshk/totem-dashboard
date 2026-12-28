@@ -36,7 +36,7 @@
   const $=id=>document.getElementById(id);
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n};
   const btn=(txt,fn,cls='secondary')=>{const n=el('button',cls,txt);n.type='button';n.onclick=fn;return n};
-  let me=null, devices=[], actions=[], selected=new Set(), activeId=null, polling=false, busy=false, historyVersion=0, confirmResolve=null;
+  let me=null, devices=[], actions=[], selected=new Set(), activeId=null, polling=false, busy=false, historyVersion=0, confirmResolve=null, adminReady=false;
   function show(id,msg,err=false) {const n=$(id);n.hidden=!msg;n.textContent=msg||'';n.classList.toggle('error',err);}
   async function api(url,body) {
     const r=await fetch(url,{headers:body===undefined?{}:{'Content-Type':'application/json'},method:body===undefined?'GET':'POST',...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store',credentials:'same-origin'});
@@ -67,7 +67,7 @@
     for(const [name,items] of grouped(v,$('group-filter').value)){
       const wrap=el('section','group'),h=el('h3','',name);h.append(el('span','',items.length+' equipos'));const cards=el('div','cards');items.forEach(d=>cards.append(card(d)));wrap.append(h,cards);list.append(wrap);
     }
-    if(!v.length)list.append(el('div','empty',devices.length?'No hay dispositivos que coincidan.':'No hay dispositivos asignados.'));
+    if(!v.length){const empty=el('div','empty',devices.length?'No hay dispositivos que coincidan.':me?.role==='admin'?'Todavía no hay tótems registrados. Añade una red y tu primer equipo.':'No hay dispositivos asignados.');list.append(empty);}
     syncSelection();
   }
   function alertText(a){if(typeof a==='string')return a;return a?.message||a?.label||a?.type||a?.code||'Alerta sin descripción';}
@@ -119,6 +119,7 @@
     if(actions.length){const actionSelect=el('select');actionSelect.setAttribute('aria-label','Acción individual');actionSelect.style.width='auto';for(const a of actions){const o=el('option','',a.label||a.key);o.value=a.key;actionSelect.append(o)}controls.append(actionSelect,btn('Ejecutar acción',()=>bulk([id],actionSelect.value,'detail-error')));}
     body.append(controls);
     if(me.role==='admin'){
+      if(adminReady)controls.append(btn('Editar equipo',()=>{$('detail').close();window.irAEditarTotem(Number(id));}));
       const form=el('form','install-form');form.hidden=true;form.autocomplete='off';form.append(el('h3','','Instalar TightVNC por SSH'),el('p','','Solo para equipos autorizados. Se requieren dos contraseñas distintas de 8 caracteres alfanuméricos.'));
       function field(title){const l=el('label','',title),i=el('input');i.type='password';i.autocomplete='new-password';i.required=true;i.pattern='[A-Za-z0-9]{8}';i.maxLength=8;l.append(i);form.append(l);return i;}
       const vnc=field('Contraseña VNC'),admin=field('Contraseña de administración VNC'),send=el('button','danger','Instalar');send.type='submit';form.append(send,btn('Cancelar',()=>{form.reset();form.hidden=true;}));body.append(btn('Instalar VNC',()=>{form.hidden=!form.hidden;form.reset();}),form);
@@ -127,6 +128,34 @@
         try{const r=await api('/api/ops/totems/'+encodeURIComponent(id)+'/install-vnc',data);show('detail-error',r.message||'Operación completada.');form.hidden=true;await loadOverview();loadHistory('detail-history',id);}catch(e){show('detail-error',e.message,true);}finally{data.vncPassword='';data.adminPassword='';busy=false;send.disabled=false;syncSelection();}};
     }
   }
+  function switchOpsView(view){
+    if(me?.role!=='admin'||!adminReady)return;
+    const tabs=[...$('ops-nav').querySelectorAll('[data-view]')];
+    if(!tabs.some(t=>t.dataset.view===view))return;
+    $('overview-view').hidden=view!=='overview';
+    $('admin-panels').hidden=view==='overview';
+    $('admin-panels').querySelectorAll('.tabpanel').forEach(p=>{p.hidden=p.id!=='tab-'+view;p.classList.toggle('active',!p.hidden);});
+    tabs.forEach(t=>{const current=t.dataset.view===view;t.classList.toggle('active',current);if(current)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current');});
+    if(view==='overview')loadOverview();
+  }
+  window.switchOpsView=switchOpsView;
+  async function setupAdmin(){
+    if(me.role!=='admin')return;
+    // The existing management forms are reused natively within this page.
+    const response=await fetch('/admin.html',{cache:'no-store',credentials:'same-origin'});
+    if(!response.ok)throw Error('No se pudieron cargar las opciones de gestión.');
+    const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+    const sections=['totems','clientes','redes','ajustes'].map(name=>doc.getElementById('tab-'+name));
+    if(sections.some(p=>!p))throw Error('Faltan opciones de gestión.');
+    $('admin-panels').replaceChildren(...sections.map(p=>{const panel=document.importNode(p,true);panel.hidden=true;return panel;}));
+    await window.initAdminPanel();
+    adminReady=true;
+    $('ops-nav').hidden=false;
+    $('add-totem').hidden=false;
+    $('ops-nav').querySelectorAll('[data-view]').forEach(t=>t.onclick=()=>switchOpsView(t.dataset.view));
+    $('add-totem').onclick=()=>{window.cancelarEdicionTotem();switchOpsView('totems');};
+  }
+  document.addEventListener('gvam:inventory-changed',()=>{if(adminReady)loadOverview();});
   $('ops-logout').onclick=async()=>{try{await api('/api/logout',{});location.assign('/index.html')}catch(e){show('error',e.message,true)}};
   $('search').oninput=renderDevices;$('status-filter').onchange=renderDevices;$('group-filter').onchange=renderDevices;$('actions').onchange=syncSelection;
   $('select-visible').onchange=e=>{visible().forEach(d=>e.target.checked?selected.add(String(d.id)):selected.delete(String(d.id)));renderDevices();};
@@ -136,6 +165,6 @@
   $('close-history').onclick=()=>$('history-dialog').close();$('close-detail').onclick=()=>$('detail').close();
   $('detail').addEventListener('close',()=>{activeId=null;$('remote-frame').replaceChildren();$('detail-body').replaceChildren();});
   $('cancel-confirm').onclick=()=>resolveConfirm(false);$('accept-confirm').onclick=()=>resolveConfirm(true);$('confirm-dialog').addEventListener('cancel',e=>{e.preventDefault();resolveConfirm(false);});
-  (async()=>{try{me=await api('/api/me');if(!['admin','technician'].includes(me.role))throw Error('Esta vista solo está disponible para personal autorizado.');$('account').textContent=(me.display_name||me.username||'Usuario')+' · '+(me.role==='admin'?'Administrador':'Técnico');$('admin-link').hidden=me.role!=='admin';$('main').hidden=false;await Promise.all([loadOverview(),loadActions()]);setInterval(loadOverview,8000);}
+  (async()=>{try{me=await api('/api/me');if(!['admin','technician'].includes(me.role))throw Error('Esta vista solo está disponible para personal autorizado.');$('account').textContent=(me.display_name||me.username||'Usuario')+' · '+(me.role==='admin'?'Administrador':'Técnico');$('main').hidden=false;await Promise.all([loadOverview(),loadActions(),setupAdmin().catch(e=>show('ops-admin-error','No se pudo cargar la gestión: '+e.message,true))]);setInterval(loadOverview,8000);}
   catch(e){$('access-error').hidden=false;$('access-error').textContent=e.message;const l=el('a','',' Volver al acceso');l.href='/';$('access-error').append(l);}})();
 })();

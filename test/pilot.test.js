@@ -84,8 +84,11 @@ test('Piloto aislado: login, admin, origin y túnel SSH a RFB de prueba', {timeo
  r=await api('PUT','/api/admin/totems/'+id,{name:'Fixture',zerotier_ip:'127.0.0.1',ssh_user:'fixture',ssh_port:port,zt_network_id:'0000000000000000',owner_client_id:clientId,technician_id:techId},admin);assert.equal(r.status,200);
  r=await api('GET','/api/totems',null,user);const own=await r.json();assert.equal(own.length,1);assert.equal(own[0].id,id);assert.ok(!JSON.stringify(own).includes(fakePassword));
  assert.equal((await api('GET','/api/ops/overview',null,user)).status,403);
+ assert.equal((await api('GET','/api/admin/clientes',null,user)).status,403);
  r=await api('POST','/api/login',{username:'fixture-tech',password:'fixture-tech-password'});assert.equal(r.status,200);const tech=r.headers.get('set-cookie').split(';')[0];
  r=await api('GET','/api/ops/overview',null,tech);assert.equal(r.status,200);assert.equal((await r.json()).devices.length,1);
+ assert.equal((await api('GET','/api/admin/clientes',null,tech)).status,403);
+ r=await api('GET','/ops.html',null,admin);assert.equal(r.status,200);const opsHtml=await r.text();assert.match(opsHtml,/id="ops-nav"/);assert.doesNotMatch(opsHtml,/Panel clásico|CONEXIÓN SEGURA/);
  r=await api('POST','/api/ops/totems/'+id+'/maintenance',{enabled:true},tech);assert.equal(r.status,200);
  r=await api('GET','/api/ops/history',null,admin);assert.equal(r.status,200);assert.ok((await r.json()).some(x=>x.action==='mantenimiento'));
  // Shut down cleanly, then inspect the independent database on disk.
