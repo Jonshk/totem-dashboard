@@ -119,7 +119,7 @@
     if(actions.length){const actionSelect=el('select');actionSelect.setAttribute('aria-label','Acción individual');actionSelect.style.width='auto';for(const a of actions){const o=el('option','',a.label||a.key);o.value=a.key;actionSelect.append(o)}controls.append(actionSelect,btn('Ejecutar acción',()=>bulk([id],actionSelect.value,'detail-error')));}
     body.append(controls);
     if(me.role==='admin'){
-      if(adminReady)controls.append(btn('Editar equipo',()=>{$('detail').close();window.irAEditarTotem(Number(id));}));
+      if(adminReady)controls.append(btn('Editar equipo',()=>{$('detail').close();switchOpsView('totems');window.GTotemsManagement.editTotem(id);}));
       const form=el('form','install-form');form.hidden=true;form.autocomplete='off';form.append(el('h3','','Instalar TightVNC por SSH'),el('p','','Solo para equipos autorizados. Se requieren dos contraseñas distintas de 8 caracteres alfanuméricos.'));
       function field(title){const l=el('label','',title),i=el('input');i.type='password';i.autocomplete='new-password';i.required=true;i.pattern='[A-Za-z0-9]{8}';i.maxLength=8;l.append(i);form.append(l);return i;}
       const vnc=field('Contraseña VNC'),admin=field('Contraseña de administración VNC'),send=el('button','danger','Instalar');send.type='submit';form.append(send,btn('Cancelar',()=>{form.reset();form.hidden=true;}));body.append(btn('Instalar VNC',()=>{form.hidden=!form.hidden;form.reset();}),form);
@@ -134,26 +134,19 @@
     if(!tabs.some(t=>t.dataset.view===view))return;
     $('overview-view').hidden=view!=='overview';
     $('admin-panels').hidden=view==='overview';
-    $('admin-panels').querySelectorAll('.tabpanel').forEach(p=>{p.hidden=p.id!=='tab-'+view;p.classList.toggle('active',!p.hidden);});
+    if(view!=='overview')window.GTotemsManagement.openView(view);
     tabs.forEach(t=>{const current=t.dataset.view===view;t.classList.toggle('active',current);if(current)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current');});
     if(view==='overview')loadOverview();
   }
   window.switchOpsView=switchOpsView;
   async function setupAdmin(){
     if(me.role!=='admin')return;
-    // The existing management forms are reused natively within this page.
-    const response=await fetch('/admin.html',{cache:'no-store',credentials:'same-origin'});
-    if(!response.ok)throw Error('No se pudieron cargar las opciones de gestión.');
-    const doc=new DOMParser().parseFromString(await response.text(),'text/html');
-    const sections=['totems','clientes','redes','ajustes'].map(name=>doc.getElementById('tab-'+name));
-    if(sections.some(p=>!p))throw Error('Faltan opciones de gestión.');
-    $('admin-panels').replaceChildren(...sections.map(p=>{const panel=document.importNode(p,true);panel.hidden=true;return panel;}));
-    await window.initAdminPanel();
+    await window.GTotemsManagement.init();
     adminReady=true;
     $('ops-nav').hidden=false;
     $('add-totem').hidden=false;
     $('ops-nav').querySelectorAll('[data-view]').forEach(t=>t.onclick=()=>switchOpsView(t.dataset.view));
-    $('add-totem').onclick=()=>{window.cancelarEdicionTotem();switchOpsView('totems');};
+    $('add-totem').onclick=()=>{switchOpsView('totems');window.GTotemsManagement.newTotem();};
   }
   document.addEventListener('gvam:inventory-changed',()=>{if(adminReady)loadOverview();});
   $('ops-logout').onclick=async()=>{try{await api('/api/logout',{});location.assign('/index.html')}catch(e){show('error',e.message,true)}};

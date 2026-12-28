@@ -57,6 +57,7 @@ async function initDb() {
       );
       CREATE INDEX IF NOT EXISTS ops_audit_totem_at ON ops_audit(totem_id, at);
     `);
+    await require("./pilot-clients").migrateClients(localDb);
   }else await pool.query(schema);
 
   const { rows } = await pool.query("SELECT id FROM users WHERE role='admin' LIMIT 1");

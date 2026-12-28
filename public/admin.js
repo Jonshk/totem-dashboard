@@ -49,6 +49,7 @@ async function initAdminPanel() {
   if (!me || me.role !== 'admin') { if (document.getElementById('admin-panels')) throw Error('Acceso reservado a administradores'); window.location.href = 'index.html'; return; }
   if(!document.getElementById('admin-panels')) ACCIONES_CACHE = await fetch('/api/acciones').then(function(r){ return r.json(); });
   REMOTE_PILOT = await fetch('/api/admin/remote-pilot').then(function(r){return r.ok ? r.json() : {};}).then(function(x){return !!x.enabled;}).catch(function(){return false;});
+  if(REMOTE_PILOT && !document.getElementById('admin-panels')) { location.replace('/ops.html'); return; }
   if(REMOTE_PILOT){
     var opsLink=document.getElementById('ops-link'); if(opsLink)opsLink.style.display='inline';
     ['role-label','c_role','ssh-methods','tech-fields'].forEach(function(id){document.getElementById(id).hidden=false;});

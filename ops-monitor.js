@@ -98,7 +98,7 @@ function createMonitor({pool,sshOptions,tcp=tcpProbe,read=readWindows,now=Date.n
   const key=t=>String(t.id);
   const maint=t=>maintenance.has(key(t))?maintenance.get(key(t)):Boolean(t.maintenance);
   async function rows() {
-    return (await pool.query('SELECT t.*, n.name AS network_name, u.display_name AS client_name FROM totems t LEFT JOIN networks n ON n.zt_network_id=t.zt_network_id LEFT JOIN users u ON u.id=t.owner_client_id ORDER BY t.id')).rows;
+    return (await pool.query('SELECT t.*, n.name AS network_name, c.name AS client_name FROM totems t LEFT JOIN networks n ON n.zt_network_id=t.zt_network_id LEFT JOIN clients c ON c.id=t.owner_client_id ORDER BY t.id')).rows;
   }
   function getSnapshot(t) {
     if(typeof t!=='object')return cache.get(String(t))||null;

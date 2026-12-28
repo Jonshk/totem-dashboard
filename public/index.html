@@ -12,7 +12,7 @@
 </style></head>
 <body>
   <div class="login-box">
-    <h1>GTotems</h1>
+    <img src="gvam-logo.png" alt="GVAM" style="display:block;width:124px;height:48px;object-fit:contain;background:#fff;border-radius:8px;padding:4px 8px;margin-bottom:20px"><h1>GTotems</h1>
     <p class="sub">Iniciar sesión</p>
     <div class="error" id="err"></div>
     <label>Usuario</label>
@@ -42,7 +42,7 @@ async function login() {
   });
   const data = await r.json();
   if (!r.ok) { err.textContent = data.error || 'Error al entrar'; return; }
-  window.location.href = data.pilot && ['admin','technician'].includes(data.user.role) ? 'ops.html' : data.user.role === 'admin' ? 'admin.html' : 'dashboard.html';
+  window.location.href = data.pilot ? (['admin','technician'].includes(data.user.role) ? 'ops.html' : 'client.html') : data.user.role === 'admin' ? 'admin.html' : 'dashboard.html';
 }
 document.getElementById('toggle-password').addEventListener('click', function(){
   const field=document.getElementById('password');

@@ -1,13 +1,14 @@
 <!doctype html>
 <html lang="es">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GTotems | GVAM</title><link rel="stylesheet" href="ops.css?v=4"><link rel="stylesheet" href="ops-admin.css?v=1"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GTotems | GVAM</title><link rel="stylesheet" href="ops.css?v=5"><link rel="stylesheet" href="ops-admin.css?v=2"></head>
 <body>
-<header class="top"><div class="brand"><span class="logo">G</span><div><strong>GVAM</strong><small>OPERACIONES / SAT</small></div></div><div class="head-links"><span id="account">Comprobando acceso…</span><button type="button" class="secondary" id="ops-logout">Salir</button></div></header>
+<header class="top"><div class="brand"><img class="gvam-logo" src="gvam-logo.png" alt="GVAM"><div><small>OPERACIONES / SAT</small></div></div><div class="head-links"><span id="account">Comprobando acceso…</span><button type="button" class="secondary" id="ops-logout">Salir</button></div></header>
 <main id="main" hidden>
 <nav id="ops-nav" class="ops-nav" aria-label="Secciones del panel" hidden>
 <button type="button" class="nav-tab active" data-view="overview" aria-current="page">Resumen</button>
-<button type="button" class="nav-tab" data-view="totems">Gestionar tótems</button>
-<button type="button" class="nav-tab" data-view="clientes">Usuarios y clientes</button>
+<button type="button" class="nav-tab" data-view="clientes">Clientes</button>
+<button type="button" class="nav-tab" data-view="totems">Tótems</button>
+<button type="button" class="nav-tab" data-view="usuarios">Usuarios</button>
 <button type="button" class="nav-tab" data-view="redes">Redes</button>
 <button type="button" class="nav-tab" data-view="ajustes">Ajustes</button>
 </nav>
@@ -27,5 +28,6 @@
 <dialog id="detail"><div class="dialog-head"><div><div class="eyebrow">DETALLE DEL TÓTEM</div><h2 id="detail-title">Dispositivo</h2><p id="detail-sub"></p></div><button id="close-detail" class="secondary">✕ Cerrar</button></div><div id="detail-body"></div><div id="detail-error" class="notice" role="status" hidden></div><section id="remote-panel" hidden><div class="section-title"><h3>Sesión remota</h3><a id="remote-new" target="_blank" rel="noopener noreferrer">Abrir en otra pestaña ↗</a></div><div id="remote-frame"></div></section><section><h3>Historial del dispositivo</h3><div id="detail-history">Cargando…</div></section></dialog>
 <dialog id="history-dialog"><div class="dialog-head"><h2>Historial de operaciones</h2><button id="close-history" class="secondary">✕ Cerrar</button></div><div id="history-body"></div></dialog>
 <dialog id="confirm-dialog"><h2>Confirmar operación</h2><p id="confirm-text"></p><div class="dialog-actions"><button id="cancel-confirm" type="button" class="secondary">Cancelar</button><button id="accept-confirm" type="button" class="danger">Confirmar</button></div></dialog>
-<script src="modal.js?v=8" defer></script><script src="admin.js?v=11-integrated" defer></script><script src="ops.js?v=2" defer></script>
+<dialog id="mg-dialog" class="mg-dialog"><div class="dialog-head"><h2 id="mg-title">Nuevo registro</h2><button id="mg-close" class="secondary" type="button">✕ Cerrar</button></div><form id="mg-form"><div id="mg-fields" class="mg-form-grid"></div><div id="mg-error" class="notice error" role="alert" hidden></div><div class="dialog-actions"><button type="button" class="secondary" id="mg-cancel">Cancelar</button><button type="submit" id="mg-save">Guardar</button></div></form></dialog>
+<script src="ops-management.js?v=1" defer></script><script src="ops.js?v=3" defer></script>
 </body></html>

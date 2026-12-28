@@ -80,7 +80,7 @@ async function requireLogin(req,res,next) {
   if (!req.session.user) return res.status(401).json({error:'No autenticado'});
   if(LOCAL_PILOT){
     try{
-      const {rows}=await pool.query('SELECT id,username,role,display_name FROM users WHERE id=$1',[req.session.user.id]);
+      const {rows}=await pool.query('SELECT u.id,u.username,u.role,u.display_name,u.client_id,c.name AS client_name FROM users u LEFT JOIN clients c ON c.id=u.client_id WHERE u.id=$1',[req.session.user.id]);
       if(!rows[0]){req.session.destroy(()=>{});return res.status(401).json({error:'Sesión terminada'});}
       req.session.user=rows[0];
     }catch{return res.status(503).json({error:'Base de datos no disponible'});}
@@ -115,7 +115,7 @@ app.post('/api/login', async (req, res) => {
   }
   req.session.regenerate(async err => {
     if (err) return res.status(500).json({ error: 'Error de sesión' });
-    req.session.user = { id: user.id, username: user.username, role: user.role, display_name: user.display_name };
+    req.session.user = { id: user.id, username: user.username, role: user.role, display_name: user.display_name, ...(LOCAL_PILOT?{client_id:user.client_id}:{}) };
     loginAttempts.delete(req.ip);
     await auditReq(req,'login',true,'Acceso autorizado');
     res.json({ ok: true, user: req.session.user, pilot:LOCAL_PILOT });
@@ -154,10 +154,10 @@ app.post('/api/me/password', requireLogin, async (req, res) => {
 app.get('/api/totems', requireLogin, async (req, res) => {
   const { rows } = req.session.user.role === 'admin'
     ? await pool.query('SELECT * FROM totems ORDER BY id')
-    : await pool.query(LOCAL_PILOT && req.session.user.role==='technician' ? 'SELECT * FROM totems WHERE technician_id = $1 ORDER BY id' : 'SELECT * FROM totems WHERE owner_client_id = $1 ORDER BY id', [req.session.user.id]);
+    : await pool.query(LOCAL_PILOT && req.session.user.role==='technician' ? 'SELECT * FROM totems WHERE technician_id = $1 ORDER BY id' : 'SELECT * FROM totems WHERE owner_client_id = $1 ORDER BY id', [LOCAL_PILOT && req.session.user.role==='client' ? req.session.user.client_id : req.session.user.id]);
 
   // No enviar nunca la contraseña SSH al navegador
-  const safe = rows.map(safeTotem);
+  const safe = LOCAL_PILOT && req.session.user.role==='client' ? rows.map(({id,name,location})=>({id,name,location})) : rows.map(safeTotem);
   res.json(safe);
 });
 
@@ -229,6 +229,7 @@ async function getTotemForUser(req, id) {
   if (!totem) return null;
   if (req.session.user.role === 'admin') return totem;
   if(LOCAL_PILOT && req.session.user.role==='technician')return totem.technician_id===req.session.user.id?totem:null;
+  if (LOCAL_PILOT) return req.session.user.role==='client' && req.session.user.client_id!=null && totem.owner_client_id===req.session.user.client_id ? totem:null;
   if (totem.owner_client_id === req.session.user.id) return totem;
   return null;
 }
@@ -237,11 +238,13 @@ async function getTotemForUser(req, id) {
 // ADMIN: gestionar clientes y totems
 // -----------------------------------------------------------------------
 app.get('/api/admin/clientes', requireAdmin, async (req, res) => {
+  if(LOCAL_PILOT)return res.status(410).json({error:'Usa Clientes y Usuarios por separado.'});
   const { rows } = await pool.query("SELECT id, username, display_name, role FROM users WHERE role IN ('client','technician') ORDER BY id");
   res.json(rows);
 });
 
 app.post('/api/admin/clientes', requireAdmin, async (req, res) => {
+  if(LOCAL_PILOT)return res.status(410).json({error:'Usa Clientes y Usuarios por separado.'});
   const { username, password, display_name } = req.body;
   const role=LOCAL_PILOT && req.body.role==='technician'?'technician':'client';
   if (!username || !password || !display_name) return res.status(400).json({ error: 'Faltan datos' });
@@ -258,6 +261,7 @@ app.post('/api/admin/clientes', requireAdmin, async (req, res) => {
 });
 
 app.put('/api/admin/clientes/:id', requireAdmin, async (req, res) => {
+  if(LOCAL_PILOT)return res.status(410).json({error:'Usa Clientes y Usuarios por separado.'});
   const { username, password, display_name } = req.body;
   if (!username || !display_name) return res.status(400).json({ error: 'Faltan datos' });
   try {
@@ -280,12 +284,14 @@ app.put('/api/admin/clientes/:id', requireAdmin, async (req, res) => {
 });
 
 app.delete('/api/admin/clientes/:id', requireAdmin, async (req, res) => {
+  if(LOCAL_PILOT)return res.status(410).json({error:'Usa Clientes y Usuarios por separado.'});
   await pool.query("DELETE FROM users WHERE id = $1 AND role IN ('client','technician')", [req.params.id]);
   await pool.query("UPDATE totems SET owner_client_id = NULL WHERE owner_client_id = $1", [req.params.id]);
   await pool.query("UPDATE networks SET owner_client_id = NULL WHERE owner_client_id = $1", [req.params.id]);
   res.json({ ok: true });
 });
 
+const pilotClients=LOCAL_PILOT?require('./pilot-clients').installClients({app,pool,requireAdmin,bcrypt,auditReq}):null;
 async function roleId(value,role){
   if(value==null||value==='')return null;
   const n=Number(value);
@@ -304,7 +310,7 @@ async function pilotTotemBody(body,actual=null){
   if(!name||!user||!network)throw Error('Faltan datos del tótem');
   const {rows}=await pool.query('SELECT id FROM networks WHERE zt_network_id=$1',[network]);
   if(!rows.length)throw Error('Red no registrada');
-  const owner=await roleId(body.owner_client_id,'client');
+  const owner=await pilotClients.orgId(body.owner_client_id);
   const tech=await roleId(body.technician_id,'technician');
   const method=body.ssh_auth_method==='key'?'key':'password';
   let password='',keyPath='',passphrase='';
@@ -419,10 +425,12 @@ app.get('/api/admin/networks', requireAdmin, async (req, res) => {
 app.post('/api/admin/networks', requireAdmin, async (req, res) => {
   const { zt_network_id, name, owner_client_id } = req.body;
   if (!zt_network_id || !name) return res.status(400).json({ error: 'Faltan datos' });
+  if(LOCAL_PILOT && !/^[a-f0-9]{16}$/i.test(zt_network_id))return res.status(400).json({error:'Network ID debe tener 16 caracteres hexadecimales.'});
   try {
+    const owner=LOCAL_PILOT?await pilotClients.orgId(owner_client_id):owner_client_id||null;
     const { rows } = await pool.query(
       'INSERT INTO networks (zt_network_id, name, owner_client_id) VALUES ($1, $2, $3) RETURNING id',
-      [zt_network_id, name, owner_client_id || null]
+      [zt_network_id, name, owner]
     );
     res.json({ ok: true, id: rows[0].id });
   } catch (e) {
@@ -433,10 +441,13 @@ app.post('/api/admin/networks', requireAdmin, async (req, res) => {
 app.put('/api/admin/networks/:id', requireAdmin, async (req, res) => {
   const { zt_network_id, name, owner_client_id } = req.body;
   if (!zt_network_id || !name) return res.status(400).json({ error: 'Faltan datos' });
+  if(LOCAL_PILOT && !/^[a-f0-9]{16}$/i.test(zt_network_id))return res.status(400).json({error:'Network ID debe tener 16 caracteres hexadecimales.'});
   try {
+    const owner=LOCAL_PILOT?await pilotClients.orgId(owner_client_id):owner_client_id||null;
+    if(LOCAL_PILOT && (await pool.query('SELECT t.id FROM totems t JOIN networks n ON n.zt_network_id=t.zt_network_id WHERE n.id=$1 AND n.zt_network_id<>$2 LIMIT 1',[req.params.id,zt_network_id])).rows.length)return res.status(409).json({error:'No cambies el ID de una red con tótems vinculados.'});
     await pool.query(
       'UPDATE networks SET zt_network_id = $1, name = $2, owner_client_id = $3 WHERE id = $4',
-      [zt_network_id, name, owner_client_id || null, req.params.id]
+      [zt_network_id, name, owner, req.params.id]
     );
     res.json({ ok: true });
   } catch (e) {
@@ -445,6 +456,7 @@ app.put('/api/admin/networks/:id', requireAdmin, async (req, res) => {
 });
 
 app.delete('/api/admin/networks/:id', requireAdmin, async (req, res) => {
+  if(LOCAL_PILOT&&(await pool.query('SELECT t.id FROM totems t JOIN networks n ON n.zt_network_id=t.zt_network_id WHERE n.id=$1 LIMIT 1',[req.params.id])).rows.length)return res.status(409).json({error:'La red contiene tótems. Reasígnalos antes de eliminarla.'});
   await pool.query('DELETE FROM networks WHERE id = $1', [req.params.id]);
   res.json({ ok: true });
 });

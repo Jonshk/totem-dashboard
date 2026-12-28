@@ -43,6 +43,7 @@ var seleccionado = null;
 async function init() {
   var me = await fetch('/api/me').then(function(r){ return r.ok ? r.json() : null; });
   if (!me) { window.location.href = 'index.html'; return; }
+  if(Object.prototype.hasOwnProperty.call(me,'client_id')) { location.replace(me.role==='client'?'/client.html':'/ops.html');return; }
   document.getElementById('titulo').textContent = 'Totems ' + me.display_name.toUpperCase();
   if (me.role === 'admin') document.getElementById('link_admin').style.display = 'inline';
 
