@@ -31,6 +31,6 @@
   $('ca-close').onclick=$('ca-cancel').onclick=()=>{if(!busy)$('client-action').close();};$('client-action').addEventListener('cancel',e=>{if(busy)e.preventDefault();});$('client-action').addEventListener('close',()=>pending=null);
   $('client-search').oninput=render;$('client-filter').onchange=render;$('client-refresh').onclick=refresh;
   $('client-logout').onclick=async()=>{try{await req('/api/logout',{});}finally{location.replace('/index.html');}};
-  (async()=>{try{const me=await req('/api/me');if(me.role!=='client'){location.replace('/ops.html');return;}$('client-account').textContent=me.display_name;$('center-name').textContent=me.client_name||'MIS TÓTEMS';actions=await req('/api/acciones');$('client-main').hidden=false;await refresh();setInterval(refresh,20000);}
+  (async()=>{try{const me=await req('/api/me');if(me.role!=='client'){location.replace('/ops.html');return;}$('client-account').textContent=me.display_name;$('client-account-avatar').textContent=(me.display_name||'GV').slice(0,2).toUpperCase();$('center-name').textContent=me.client_name||'MIS TÓTEMS';actions=await req('/api/acciones');$('client-main').hidden=false;await refresh();setInterval(refresh,20000);}
   catch(e){const n=$('client-access-error');n.hidden=false;n.textContent='Acceso no disponible. ';const a=el('a','','Volver al acceso');a.href='/index.html';n.append(a);}})();
 })();

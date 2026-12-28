@@ -1,0 +1,7 @@
+.login-page{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}.login-theme{position:absolute;right:24px;top:24px}.login-box{width:min(400px,100%);background:var(--surface);border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow);padding:36px}
+.login-brand{text-align:center;margin:0 0 29px}.login-brand img{display:block;width:146px;height:auto;margin:0 auto 20px}.login-brand h1{font-size:27px;margin-bottom:5px}.login-brand .sub{font-size:14px;margin:0}.login-box #err:empty{display:none}.login-box #err{margin:0 0 10px}
+.login-box>label{text-transform:uppercase;letter-spacing:.07em;color:var(--soft);font-size:11px;font-weight:600}.login-box>input{margin:6px 0 15px;padding:11px 12px;min-height:42px}
+.password-field{position:relative;margin:6px 0 18px}.password-field input{padding:11px 44px 11px 12px;margin:0;width:100%;min-height:42px}
+.password-field .password-eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:34px;height:34px;padding:7px;background:transparent;color:var(--muted);border:0;border-radius:6px;cursor:pointer}.password-eye svg{width:20px;height:20px}.password-eye[aria-pressed=true]{color:var(--accent)}.password-eye:focus-visible{outline:2px solid var(--focus)}
+.login-button{width:100%;min-height:42px;font-size:14px}
+@media(max-width:500px){.login-box{padding:25px}.login-theme{right:12px;top:12px}}

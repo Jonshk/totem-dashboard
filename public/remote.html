@@ -2,19 +2,17 @@
 <html lang="es">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GTotems | Control remoto</title>
-<link rel="stylesheet" href="style.css">
+<script src="theme.js?v=1"></script><link rel="stylesheet" href="ops.css?v=7">
 <style>
-body{margin:0;min-height:100vh;background:#09101c;color:#edf3ff;font-family:system-ui,sans-serif}
-.remote-wrap{width:min(97vw,1600px);margin:18px auto}.remote-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.remote-header h1{font-size:clamp(20px,3vw,30px);margin:0}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:15px 0}
-#status{border:1px solid #42526d;border-radius:20px;padding:8px 12px;color:#cad6e5}#status.live{border-color:#13b981;color:#42e3a9}#status.error{border-color:#e05b64;color:#ff9da1}
-#screen{height:min(75vh,900px);min-height:280px;background:#02050c;border:1px solid #283951;border-radius:9px;overflow:hidden;position:relative}
+.remote-wrap{width:min(97vw,1600px);margin:15px auto;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}.remote-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.remote-header h1{font-size:clamp(20px,3vw,26px);margin:0}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:15px 0}
+#status{border:1px solid var(--stroke);border-radius:20px;padding:8px 12px;color:var(--muted)}#status.live{border-color:var(--green);color:var(--green)}#status.error{border-color:var(--red-line);color:var(--red)}
+#screen{height:min(75vh,900px);min-height:280px;background:#02050c;border:1px solid var(--stroke);border-radius:9px;overflow:hidden;position:relative}
 #screen:fullscreen{height:100vh;border:0;border-radius:0}#placeholder[hidden]{display:none!important}#placeholder{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:20px;pointer-events:none;color:#8495ad}
-#credentials{padding:10px 0;display:flex;gap:10px;align-items:end;flex-wrap:wrap}#credentials[hidden]{display:none}#credentials input{max-width:250px}button:disabled{opacity:.45;cursor:not-allowed}
-.remote-wrap p{color:#b4c1d3}
+#credentials{padding:10px 0;display:flex;gap:10px;align-items:end;flex-wrap:wrap}#credentials[hidden]{display:none}#credentials input{max-width:250px}#detail{margin-top:12px;font-size:12px}
 </style></head>
 <body><main class="remote-wrap">
-<div class="remote-header"><div><h1 id="device">Control remoto</h1><p id="address">Comprobando permisos…</p></div><a href="/ops.html">Volver al panel</a></div>
+<div class="remote-header"><div><h1 id="device">Control remoto</h1><p id="address">Comprobando permisos…</p></div><div class="section-actions"><button type="button" class="theme-toggle" data-theme-toggle aria-label="Cambiar tema"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Modo oscuro</span></button><a href="/ops.html">Volver al panel</a></div></div>
 <p>Control de la pantalla física a través de SSH. Durante el mantenimiento, nadie debe utilizar el tótem.</p>
 <div class="toolbar">
 <button id="connect" disabled>Conectar</button><button id="disconnect" class="secondary" disabled>Desconectar</button>

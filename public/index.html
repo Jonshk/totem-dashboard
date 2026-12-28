@@ -4,17 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GTotems | Acceso</title>
-<link rel="stylesheet" href="style.css?v=8">
-<style>
-.login-brand{text-align:center;margin:0 0 26px}.login-brand img{display:block;width:146px;height:auto;margin:0 auto 21px}.login-brand h1{margin-bottom:5px}.login-brand .sub{margin:0}.login-box #err:empty{display:none}
-.password-field{position:relative;margin:0 0 16px}
-.password-field input{padding-right:44px;margin:0;width:100%;box-sizing:border-box}
-.password-field .password-eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:34px;height:34px;padding:7px;background:transparent;color:#9daabd;border:0;border-radius:6px;cursor:pointer}
-.password-eye svg{width:20px;height:20px}.password-eye[aria-pressed="true"]{color:#e1bd8d}.password-eye:focus-visible{outline:2px solid #e1bd8d}
-</style></head>
-<body>
+<script src="theme.js?v=1"></script><link rel="stylesheet" href="ops.css?v=7"><link rel="stylesheet" href="login.css?v=1">
+</head>
+<body class="login-page"><div class="login-theme"><button type="button" class="theme-toggle" data-theme-toggle aria-label="Cambiar tema"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Modo oscuro</span></button></div>
   <div class="login-box">
-    <div class="login-brand"><img src="gvam-logo-dark.svg" alt="GVAM"><h1>GTotems</h1><p class="sub">Iniciar sesión</p></div>
+    <div class="login-brand"><img data-brand-logo src="gvam-logo.png" alt="GVAM"><h1>GTotems</h1><p class="sub">Iniciar sesión</p></div>
     <div class="error" id="err"></div>
     <label>Usuario</label>
     <input id="username" autocomplete="username" autofocus>
@@ -25,7 +19,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/></svg>
       </button>
     </div>
-    <button style="width:100%" onclick="login()">Entrar</button>
+    <button class="login-button" onclick="login()">Entrar</button>
   </div>
 
 <script>

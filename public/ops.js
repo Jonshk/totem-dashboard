@@ -132,6 +132,8 @@
     if(me?.role!=='admin'||!adminReady)return;
     const tabs=[...$('ops-nav').querySelectorAll('[data-view]')];
     if(!tabs.some(t=>t.dataset.view===view))return;
+    $('page-title').textContent=({overview:'GTotems',clientes:'Clientes',totems:'Tótems',usuarios:'Usuarios',redes:'Redes',ajustes:'Ajustes'})[view];
+    $('page-subtitle').hidden=view!=='overview';
     $('overview-view').hidden=view!=='overview';
     $('admin-panels').hidden=view==='overview';
     if(view!=='overview')window.GTotemsManagement.openView(view);
@@ -158,6 +160,6 @@
   $('close-history').onclick=()=>$('history-dialog').close();$('close-detail').onclick=()=>$('detail').close();
   $('detail').addEventListener('close',()=>{activeId=null;$('remote-frame').replaceChildren();$('detail-body').replaceChildren();});
   $('cancel-confirm').onclick=()=>resolveConfirm(false);$('accept-confirm').onclick=()=>resolveConfirm(true);$('confirm-dialog').addEventListener('cancel',e=>{e.preventDefault();resolveConfirm(false);});
-  (async()=>{try{me=await api('/api/me');if(!['admin','technician'].includes(me.role))throw Error('Esta vista solo está disponible para personal autorizado.');$('account').textContent=(me.display_name||me.username||'Usuario')+' · '+(me.role==='admin'?'Administrador':'Técnico');$('main').hidden=false;await Promise.all([loadOverview(),loadActions(),setupAdmin().catch(e=>show('ops-admin-error','No se pudo cargar la gestión: '+e.message,true))]);setInterval(loadOverview,8000);}
+  (async()=>{try{me=await api('/api/me');if(!['admin','technician'].includes(me.role))throw Error('Esta vista solo está disponible para personal autorizado.');$('account').textContent=me.display_name||me.username||'Usuario';$('account-role').textContent=me.role==='admin'?'Administrador':'Técnico';$('account-avatar').textContent=(me.display_name||me.username||'GV').slice(0,2).toUpperCase();$('tech-nav').hidden=me.role!=='technician';$('main').hidden=false;await Promise.all([loadOverview(),loadActions(),setupAdmin().catch(e=>show('ops-admin-error','No se pudo cargar la gestión: '+e.message,true))]);setInterval(loadOverview,8000);}
   catch(e){$('access-error').hidden=false;$('access-error').textContent=e.message;const l=el('a','',' Volver al acceso');l.href='/';$('access-error').append(l);}})();
 })();

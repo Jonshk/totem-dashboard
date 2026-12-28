@@ -10,8 +10,8 @@ test('unified operations panel uses native admin sections without classic links'
   const read=name=>fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
   const ops=read('ops.html'),management=read('ops-management.js');
   assert.doesNotMatch(ops,/Panel clásico|CONEXIÓN SEGURA|PILOTO LOCAL|Tu parque de tótems|Estado, diagnóstico|id="admin-link"/);
-  assert.match(ops,/<div class="eyebrow">CENTRO DE CONTROL<\/div>/);
-  assert.match(ops,/<h1>GTotems<\/h1><div class="eyebrow">CENTRO DE CONTROL<\/div>/);
+  assert.match(ops,/<div id="page-subtitle" class="eyebrow">CENTRO DE CONTROL<\/div>/);
+  assert.match(ops,/<h1 id="page-title">GTotems<\/h1><div id="page-subtitle" class="eyebrow">CENTRO DE CONTROL<\/div>/);
   assert.match(read("index.html"),/<h1>GTotems<\/h1>/);
   assert.doesNotMatch(read("remote.html"),/PILOTO LOCAL/);
   assert.match(ops,/id="ops-nav"[^>]*hidden/);
@@ -29,6 +29,6 @@ test('unified operations panel uses native admin sections without classic links'
   assert.match(script,/\$\('overview-view'\)\.hidden=view!=='overview'/);
 });
 
-test('client portal has corporate branding and no admin controls',()=>{const fs=require('node:fs');const read=n=>fs.readFileSync(require('node:path').join(__dirname,'../public',n),'utf8');const c=read('client.html');assert.match(c,/gvam-logo-dark.svg/);assert.doesNotMatch(c,/ops-nav|admin-panels/);assert.match(read('index.html'),/client.html/);assert.match(read('ops.html'),/gvam-logo-dark.svg/);});
+test('client portal has corporate branding and no admin controls',()=>{const fs=require('node:fs');const read=n=>fs.readFileSync(require('node:path').join(__dirname,'../public',n),'utf8');const c=read('client.html');assert.match(c,/data-brand-logo/);assert.doesNotMatch(c,/ops-nav|admin-panels/);assert.match(read('index.html'),/client.html/);assert.match(read('ops.html'),/data-brand-logo/);});
 
 test('dark logo is not enclosed in a white box',()=>{const fs=require('node:fs');const read=n=>fs.readFileSync(require('node:path').join(__dirname,'../public',n),'utf8');const css=read('ops.css');assert.doesNotMatch(css,/\.gvam-logo\{[^}]*background:#fff/);assert.match(read('index.html'),/class="login-brand"/);assert.match(read('gvam-logo-dark.svg'),/color-interpolation-filters="sRGB"/);});

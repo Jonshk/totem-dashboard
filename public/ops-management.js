@@ -98,12 +98,22 @@
     try{apply(await req('/api/admin/settings'));}catch(e){info.textContent=e.message;}
     s.onsubmit=async e=>{e.preventDefault();try{await req('/api/admin/settings','POST',Object.fromEntries(new FormData(s)));s.reset();apply(await req('/api/admin/settings'));message('Ajustes guardados.');}catch(e){message(e.message,true);}};
   }
-  function render(){const root=$('admin-panels');root.replaceChildren();const top=el('div','mg-heading'),heading=el('div');heading.append(el('h1','',titles[view]));if(details[view])heading.append(el('p','',details[view]));top.append(heading);if(view!=='ajustes')top.append(button((view==='redes'?'+ Nueva ':'+ Nuevo ')+singular[view],()=>modal(view),''));
-    root.append(top);const status=el('div','notice');status.id='management-status';status.hidden=true;status.setAttribute('role','status');root.append(status);
+  function render(){
+    const root=$('admin-panels');root.replaceChildren();
+    const status=el('div','notice');status.id='management-status';status.hidden=true;status.setAttribute('role','status');root.append(status);
     if(view==='ajustes'){settings(root);return;}
-    const tools=el('div','mg-list-tools'),search=el('input');search.type='search';search.placeholder='Buscar '+titles[view].toLowerCase()+'…';search.value=query;search.setAttribute('aria-label','Buscar '+titles[view]);const count=el('span','mg-muted');tools.append(search,count);root.append(tools);
-    const list=el('div');root.append(list);
-    function paint(){const q=query.trim().toLowerCase();const rows=data[view].filter(item=>[item.name,item.display_name,item.username,item.location,item.zerotier_ip,item.zt_network_id,clientName(item.owner_client_id||item.client_id)].join(' ').toLowerCase().includes(q));list.replaceChildren();count.textContent=rows.length+' registros';
+    const summary=el('div','mg-heading'),heading=el('div');heading.append(el('div','mg-eyebrow',titles[view]+' · TODA LA EMPRESA'));
+    const stat=el('div','mg-stat');stat.append(el('strong','',data[view].length),el('span','',titles[view].toLowerCase()));heading.append(stat);summary.append(heading);
+    const chips=el('div','mg-summary-chips');
+    if(view==='clientes'){chips.append(chip(data.totems.length+' tótems'),chip(data.usuarios.filter(u=>u.role==='client').length+' usuarios de clientes'),chip(data.clientes.filter(c=>!c.totem_count).length+' sin tótems'));}
+    if(view==='totems'){chips.append(chip(data.totems.filter(t=>t.owner_client_id!=null).length+' asignados'),chip(data.totems.filter(t=>t.owner_client_id==null).length+' sin asignar'));}
+    if(view==='usuarios'){chips.append(chip(data.usuarios.filter(u=>u.role==='client').length+' de clientes'),chip(data.usuarios.filter(u=>u.role==='technician').length+' técnicos'));}
+    if(view==='redes')chips.append(chip(data.totems.length+' tótems'));
+    summary.append(chips);root.append(summary);
+    const card=el('div','mg-list-card'),tools=el('div','mg-list-tools'),search=el('input');search.type='search';search.placeholder='Buscar '+titles[view].toLowerCase()+'…';search.value=query;search.setAttribute('aria-label','Buscar '+titles[view]);tools.append(search,button('+ Crear '+singular[view],()=>modal(view),''));
+    card.append(tools);const filter=el('div','mg-filterbar'),count=el('span');filter.append(el('span','','LISTADO'),count);card.append(filter);
+    const list=el('div');card.append(list);root.append(card);
+    function paint(){const q=query.trim().toLowerCase();const rows=data[view].filter(item=>[item.name,item.display_name,item.username,item.location,item.zerotier_ip,item.zt_network_id,clientName(item.owner_client_id||item.client_id)].join(' ').toLowerCase().includes(q));list.replaceChildren();count.textContent='Mostrando '+rows.length+' de '+data[view].length;
       if(rows.length)list.append(table(view,rows));else{const empty=el('div','mg-empty');empty.append(el('strong','',q?'No se encontraron resultados':'Todavía no hay '+titles[view].toLowerCase()),el('p','',q?'Prueba otra búsqueda.':'Crea el primer registro para empezar.'));if(!q)empty.append(button((view==='redes'?'+ Nueva ':'+ Nuevo ')+singular[view],()=>modal(view),''));list.append(empty);}}
     search.oninput=()=>{query=search.value;paint()};paint();
   }
