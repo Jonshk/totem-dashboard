@@ -62,31 +62,38 @@ function tcpProbe(t) {
     } catch { finish('unknown'); }
   });
 }
-function readWindows(config) {
+function readWindows(config,clientFactory=()=>new Client()) {
   if(typeof config?.hostVerifier!=='function') return Promise.reject(new Error('Host no verificado'));
   return new Promise((resolve,reject)=>{
-    const client=new Client(); let stream,done=false,output='';
+    const client=clientFactory(); let stream,done=false,authenticated=false,output='',timer;
     const finish=(error,result)=>{
       if(done)return;
       done=true; clearTimeout(timer);
       stream?.destroy(); client.end();
+      // The verified SSH session and Windows telemetry are independent:
+      // successful authentication is enough to confirm the transport.
+      if(error&&authenticated)return resolve({sshd:'unknown',vnc:'unknown',chrome:'unknown',zerotier:'unknown',metrics:emptyMetrics(),telemetryError:error.message,metricsLimited:true});
       error?reject(error):resolve(result);
     };
-    const timer=setTimeout(()=>finish(new Error('Tiempo agotado')),12000);
-    client.on('error',e=>finish(new Error(connectionError(e))));
-    client.on('close',()=>finish(new Error('SSH cerrado')));
+    timer=setTimeout(()=>finish(new Error('Tiempo agotado al autenticar SSH')),12000);
+    client.on('error',e=>finish(new Error(authenticated?'Se interrumpió la consulta de métricas por SSH.':connectionError(e))));
+    client.on('close',()=>finish(new Error(authenticated?'Windows cerró la consulta de métricas.':'SSH cerrado')));
     client.once('ready',()=>{
+      authenticated=true;
+      clearTimeout(timer);timer=setTimeout(()=>finish(new Error('Windows no respondió a la consulta de métricas a tiempo.')),18000);
       client.exec(command,(err,s)=>{
-        if(err)return finish(new Error('Consulta no disponible'));
+        if(err)return finish(new Error('Consulta de métricas no disponible.'));
         if(done){s.destroy();return;}
         stream=s;
-        s.on('error',()=>finish(new Error('Consulta no disponible')));
-        s.on('data',b=>{ output+=b.toString(); if(output.length>32768) finish(new Error('Respuesta demasiado grande')); });
+        s.on('error',()=>finish(new Error('Consulta de métricas no disponible.')));
+        s.on('data',b=>{ output+=b.toString(); if(output.length>32768) finish(new Error('Respuesta de métricas demasiado grande.')); });
         s.stderr.on('data',()=>{});
         s.on('close',code=>{
           if(code!==0)return finish(new Error(exitMessage(code)));
-          try{finish(null,parseMetrics(output));}catch{finish(new Error('Respuesta de Windows no válida'));}
+          try{finish(null,parseMetrics(output));}catch{finish(new Error('Respuesta de métricas de Windows no válida.'));}
         });
+        // Windows OpenSSH receives EOF just as with a non-interactive CLI command.
+        s.end();
       });
     });
     try { client.connect({...config,tryKeyboard:false,readyTimeout:7000}); } catch(e) {finish(new Error(connectionError(e)));}
@@ -100,7 +107,7 @@ function unknown(t,maintenance=false) {
 function allowed(user,t) { return !!user && (user.role==='admin' || (user.role==='technician' && Number(t.technician_id)===Number(user.id))); }
 
 function createMonitor({pool,sshOptions,tcp=tcpProbe,read=readWindows,now=Date.now,enabled=true,concurrency=3,audit=async()=>{}}) {
-  const cache=new Map(), maintenance=new Map(), nextTry=new Map(), definitive=new Map();
+  const cache=new Map(), maintenance=new Map(), nextTry=new Map(), definitive=new Map(), authProof=new Map();
   let active=null, stopped=false, timer=null;
   const key=t=>String(t.id);
   const maint=t=>maintenance.has(key(t))?maintenance.get(key(t)):Boolean(t.maintenance);
@@ -117,6 +124,14 @@ function createMonitor({pool,sshOptions,tcp=tcpProbe,read=readWindows,now=Date.n
   function addAlert(s,type,message) {
     s.alerts.push({id:s.id,deviceId:s.id,name:s.name,type,message,at:s.checkedAt});
     s.alerts=s.alerts.slice(-12);
+  }
+  function noteSSH(t){
+    if(!enabled||stopped)return;
+    const k=key(t),ms=now(),at=new Date(ms).toISOString(),s=getSnapshot(t);
+    authProof.set(k,{ms,ip:t.zerotier_ip});
+    nextTry.delete(k);s.ssh={status:'online',tcp:'online',latencyMs:s.ssh.latencyMs};s.lastSeen=at;s.checkedAt=at;
+    if(!s.metrics||Object.values(s.metrics).every(v=>v==null)){s.metricsLimited=true;s.telemetryError='SSH confirmado. Pendiente de consultar las métricas de Windows.';}
+    cache.set(k,s);
   }
   async function check(t) {
     const k=key(t),prev=getSnapshot(t), ms=now();
@@ -142,6 +157,10 @@ function createMonitor({pool,sshOptions,tcp=tcpProbe,read=readWindows,now=Date.n
       // Successful TCP but failed/blocked authentication is unknown, not offline.
       if(s.ssh.status==='unknown'){s.ssh.retryAfter=new Date(nextTry.get(k)||ms).toISOString();s.ssh.error=s.ssh.error||prev.ssh?.error||'Esperando la comprobación de SSH.';}
     }
+    // An authenticated operation completed while an older background check was
+    // running. Do not let that older check replace the more recent evidence.
+    const proof=authProof.get(k);
+    if(proof?.ip===t.zerotier_ip&&proof.ms>=ms&&s.ssh.status!=='online'){nextTry.delete(k);return;}
     if(!s.maintenance) {
       for(const path of ['ssh','sshd','vnc','chrome','zerotier']) {
         const old=known[path]||'unknown', cur=path==='ssh'?s.ssh.status:s[path];
@@ -165,7 +184,7 @@ function createMonitor({pool,sshOptions,tcp=tcpProbe,read=readWindows,now=Date.n
     active=(async()=>{
       const list=await rows();
       const live=new Set(list.map(key));
-      for(const m of [cache,maintenance,nextTry,definitive])for(const id of m.keys())if(!live.has(id))m.delete(id);
+      for(const m of [cache,maintenance,nextTry,definitive,authProof])for(const id of m.keys())if(!live.has(id))m.delete(id);
       const filtered=forUser?list.filter(t=>allowed(forUser,t)):list;
       let i=0;
       await Promise.all(Array.from({length:Math.min(concurrency,filtered.length)},async()=>{while(!stopped && i<filtered.length){const t=filtered[i++]; await check(t);}}));
@@ -188,7 +207,7 @@ function createMonitor({pool,sshOptions,tcp=tcpProbe,read=readWindows,now=Date.n
     for(const d of devices) summary[d.maintenance?'maintenance':stat(d.ssh.status)]++;
     return {devices,summary,alerts:devices.flatMap(d=>d.alerts).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,100)};
   }
-  return {refresh,overview,rows,getSnapshot,setMaintenance,stop(){stopped=true;clearTimeout(timer);}};
+  return {refresh,overview,rows,getSnapshot,setMaintenance,noteSSH,stop(){stopped=true;clearTimeout(timer);}};
 }
 function installMonitoring({app,pool,requireOperator,sshOptions,enabled=process.env.LOCAL_PILOT==='1',audit}) {
   const probeEnabled=enabled && process.env.PILOT_MONITOR_DISABLED!=='1';
@@ -214,4 +233,4 @@ function installMonitoring({app,pool,requireOperator,sshOptions,enabled=process.
   });
   return monitor;
 }
-module.exports={installMonitoring,createMonitor,parseMetrics,allowed,command};
+module.exports={installMonitoring,createMonitor,parseMetrics,allowed,command,readWindows};

@@ -80,3 +80,33 @@ test('restricted Windows account reports online with partial metrics, never inve
   assert.equal(d.ssh.status,'online');assert.equal(d.metricsLimited,true);assert.equal(d.metrics.cpuPct,null);assert.equal(d.metrics.ramPct,null);assert.equal(d.metrics.diskFreeGB,80);
  }finally{monitor.stop();}
 });
+test('authenticated SSH remains online when Windows telemetry fails; auth failure is distinct',async()=>{
+ const {EventEmitter}=require('node:events'),{readWindows}=require('../ops-monitor');
+ function fake({auth=true,code=1,output='' }={}){
+  const c=new EventEmitter();
+  c.connect=()=>queueMicrotask(()=>auth?c.emit('ready'):c.emit('error',Object.assign(Error('authentication rejected'),{level:'client-authentication'})));
+  c.end=()=>{};c.exec=(cmd,cb)=>{
+   const s=new EventEmitter();s.stderr=new EventEmitter();s.destroy=()=>{};
+   // The simulated server waits for stdin to close, as Windows OpenSSH can.
+   s.end=()=>queueMicrotask(()=>{s.emit('data',Buffer.from(output));s.emit('close',code)});
+   cb(null,s);
+  };return c;
+ }
+ const opts={hostVerifier:()=>true};
+ const partial=await readWindows(opts,()=>fake());
+ assert.equal(partial.metricsLimited,true);assert.match(partial.telemetryError,/código de salida 1/);assert.equal(partial.metrics.cpuPct,null);
+ await assert.rejects(readWindows(opts,()=>fake({auth:false})),/rechazó la autenticación/);
+ const successful=await readWindows(opts,()=>fake({code:0,output:JSON.stringify(fields)}));assert.equal(successful.metrics.cpuPct,24);
+ const {monitor}=fixture({list:[t1],read:async()=>partial});
+ try{await monitor.refresh();const d=monitor.getSnapshot(t1);assert.equal(d.ssh.status,'online');assert.equal(d.vnc,'unknown');assert.match(d.telemetryError,/código de salida/)}
+ finally{monitor.stop();}
+});
+test('successful SSH operation updates status immediately and clears stale authentication backoff',async()=>{
+ let errors=0;
+ const {monitor,advance}=fixture({list:[t1],read:async()=>{errors++;throw Error('authentication rejected')}});
+ try{
+  await monitor.refresh();assert.equal(monitor.getSnapshot(t1).ssh.status,'unknown');
+  advance(1000);monitor.noteSSH(t1);assert.equal(monitor.getSnapshot(t1).ssh.status,'online');assert.equal(monitor.getSnapshot(t1).metrics.cpuPct,null);assert.equal(monitor.getSnapshot(t1).ssh.error,undefined);
+  advance(60000);await monitor.refresh();assert.equal(errors,2);assert.equal(monitor.getSnapshot(t1).ssh.status,'unknown');
+ }finally{monitor.stop();}
+});

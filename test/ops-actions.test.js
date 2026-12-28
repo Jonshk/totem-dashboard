@@ -8,7 +8,7 @@ function fixture(role='admin',options={}){
  const app={get:(p,m,h)=>routes['GET '+p]=h,post:(p,m,h)=>routes['POST '+p]=h};
  const pool={query:async(q,[id])=>({rows:id===1?[sample]:id===2?[{id:2,name:'Other',technician_id:99}]:[]})};
  installActions({app,pool,requireAdmin:()=>{},requireOperator:()=>{},audit:async info=>events.push(info),
- sshOptions:async ()=>options.noPin?{}:{hostVerifier:()=>true},
+ monitor:options.monitor,sshOptions:async ()=>options.noPin?{}:{hostVerifier:()=>true},
  sshFactory:()=>({connect:async()=>{},execCommand:async command=>{calls.push(command);return options.result||{code:0,stdout:'OK'};},dispose:()=>{}})});
  async function request(method,path,body={},params={}){
    let status=200,json;const res={status(n){status=n;return this;},json(v){json=v;}};
@@ -90,4 +90,11 @@ test('PowerShell CLIXML exposes readable access-denied error without XML or secr
  assert.match(result.error,/Acceso denegado/);assert.match(result.detail,/Get-CimInstance : Access denied/);assert.match(result.detail,/<detail>/);
  assert.doesNotMatch(result.detail,/CLIXML|<Objs>|Preparing modules|SSHsecret/);
  const {cleanOutput}=require('../ssh-diagnostics');assert.equal(cleanOutput('#< CLIXML\n<Objs><Obj S="progress"/></Objs>'),'');
+});
+test('successful authenticated command informs monitor even when WMI reports a command error',async()=>{
+ const notes=[],monitor={noteSSH:t=>notes.push(t.id)};
+ const f=fixture('admin',{monitor,result:{code:1,stderr:'Access denied'}});
+ await f.request('POST','/api/ops/bulk',{ids:[1],action:'ver_estado'});assert.deepEqual(notes,[1]);
+ const g=fixture('admin',{monitor,noPin:true});
+ await g.request('POST','/api/ops/bulk',{ids:[1],action:'ver_estado'});assert.deepEqual(notes,[1]);
 });

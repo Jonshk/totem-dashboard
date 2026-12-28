@@ -113,6 +113,7 @@ function installActions({app,pool,requireOperator,requireAdmin,sshOptions,audit,
    if(ssh.connection)ssh.connection.on('error',()=>{});
    stage='command';
    const r=await withTimeout(ssh.execCommand(command),ms);
+   try{monitor?.noteSSH?.(t);}catch{}
    const secrets=[config.password,config.passphrase,t.ssh_password,t.ssh_key_passphrase];
    return {...r,stdout:cleanOutput(r.stdout,secrets),stderr:cleanOutput(r.stderr,secrets)};
   } catch(e){throw Error(connectionError(e,stage));}
