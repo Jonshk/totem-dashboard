@@ -1,9 +1,10 @@
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL, // ej: postgres://user:pass@db:5432/totems
-});
+const pilot = process.env.LOCAL_PILOT === '1';
+// A local pilot intentionally starts with an empty, temporary database.
+const PilotPool = pilot ? require('pg-mem').newDb().adapters.createPg().Pool : Pool;
+const pool = new PilotPool(pilot ? {} : { connectionString: process.env.DATABASE_URL });
 
 async function initDb() {
   await pool.query(`
@@ -43,12 +44,14 @@ async function initDb() {
 
   const { rows } = await pool.query("SELECT id FROM users WHERE role='admin' LIMIT 1");
   if (rows.length === 0) {
-    const hash = bcrypt.hashSync('cambiar123', 10);
+    const initial = pilot ? process.env.PILOT_ADMIN_PASSWORD : 'cambiar123';
+    if (!initial) throw new Error('Falta contraseña inicial del piloto');
+    const hash = bcrypt.hashSync(initial, 10);
     await pool.query(
       "INSERT INTO users (username, password_hash, role, display_name) VALUES ($1, $2, 'admin', $3)",
       ['admin', hash, 'Administrador GVAM']
     );
-    console.log('>> Usuario admin creado: admin / cambiar123  (CAMBIA ESTA CLAVE)');
+    console.log(pilot ? '>> Usuario admin de prueba creado. Datos en memoria.' : '>> Usuario admin creado: cambiar la contraseña inicial.');
   }
 }
 

@@ -143,3 +143,58 @@ totem-dashboard/
 ├── server.js                # API Express + logica de SSH
 └── public/                  # frontend (HTML/CSS/JS planos, sin build step)
 ```
+
+## Piloto local de control gráfico (rama de pruebas)
+
+**No desplegar esta rama en el servidor de empresa.** El modo piloto se ejecuta
+exclusivamente en `127.0.0.1:3100`, utiliza una base PostgreSQL emulada en
+memoria y no descarga ni modifica redes ZeroTier. No contiene datos de la
+empresa ni contraseñas de tótems. No modifica la base de datos de producción.
+La aplicación habitual (npm start/Docker) tiene el visor deshabilitado.
+
+### Arranque en Windows, desde el PC de soporte conectado a ZeroTier
+
+1. Instala Node.js 20 o superior si no lo tienes, y asegúrate de que el cliente
+   OpenSSH de Windows está disponible (`ssh` y `ssh-keygen`).
+2. Clona la rama `pilot/control-remoto-novnc` en una carpeta nueva. Ejecuta
+   `INICIAR-PILOTO.bat`. Alternativamente: `npm ci` y `npm run pilot`.
+3. Abre http://127.0.0.1:3100. Inicia sesión con **admin** y la contraseña
+   temporal que muestra la consola al iniciar (se genera cada vez).
+4. En Redes añade el ID de la red de pruebas a mano. No necesitas usar el
+   token de ZeroTier ni sincronizar dispositivos.
+5. En Tótems añade únicamente el Windows autorizado de pruebas: nombre, IP
+   ZeroTier, red, usuario y contraseña SSH reales (la base temporal no los
+   guarda en disco). No se requiere crear un cliente. Confirma su estado.
+6. Antes de abrir Control remoto, comprueba la huella SSH con el dispositivo
+   de pruebas y conecta una vez con OpenSSH desde la misma cuenta Windows que
+   arranca el panel. El piloto exige una entrada correspondiente en el archivo
+   `.ssh/known_hosts` del usuario; no acepta automáticamente una huella nueva
+   ni una huella modificada. No desactives la verificación.
+7. En Tótems (o en la lista de un cliente, como administrador), pulsa **Control
+   remoto**. Conecta, introduce la contraseña VNC del servidor TightVNC. Por
+   defecto el visor está en solo lectura: desmarca si estás autorizado a manejar
+   el equipo. Incluye Ctrl+Alt+Supr, pantalla completa y reconexión automática
+   acotada tras un corte inesperado.
+8. Termina con Desconectar; cierra la ventana de consola de Node para borrar
+   datos temporales del piloto. No hay que reabrir el túnel manual de PowerShell.
+
+El backend abre un canal SSH hacia 127.0.0.1:5900 **en el tótem seleccionado**.
+Nunca abre el puerto VNC al navegador o a Internet, verifica la sesión de
+administrador y el origen, limita conexiones, comprueba la huella SSH y cierra
+el canal al salir. La contraseña VNC se solicita en la pestaña y solo se conserva
+en memoria para reintentos; no se incluye en el URL. La contraseña SSH queda
+en la memoria del servidor piloto. Los registros del túnel no incluyen claves.
+
+### Comprobaciones antes de cualquier despliegue de empresa
+
+- `npm test`: prueba sintética del portal, permisos admin, origen WebSocket,
+  verificación de identidad, canal SSH a RFB de prueba y reconexión.
+- En el equipo físico: conectar en modo kiosco; probar ratón, teclado y
+  Ctrl+Alt+Supr; cerrar visor; reiniciar el tótem de pruebas previa autorización;
+  verificar reconexión y acceso directo a puerto 5900 rechazado.
+- Reconciliar esta rama con el código real de producción, revisar autenticación,
+  permisos/asignación, registro de conexiones, almacenamiento cifrado de
+  credenciales, verificación de huellas, caducidad de sesiones y HTTPS/WSS.
+  Nunca copiar datos o credenciales de este piloto a un repositorio.
+- El piloto solo funciona en el PC con acceso a la red ZeroTier. No crea una
+  ruta pública ni se puede usar desde fuera.

@@ -1,4 +1,6 @@
 const express = require('express');
+const http = require('http');
+const crypto = require('crypto');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const { NodeSSH } = require('node-ssh');
@@ -17,14 +19,28 @@ process.on('unhandledRejection', (err) => {
 });
 
 const app = express();
+const LOCAL_PILOT = process.env.LOCAL_PILOT === '1';
+const PORT = Number(process.env.PORT || (LOCAL_PILOT ? 3100 : 3000));
+if (LOCAL_PILOT) {
+  app.use((req, res, next) => {
+    if (!['127.0.0.1:' + PORT, 'localhost:' + PORT].includes(req.headers.host)) {
+      return res.status(403).send('Piloto exclusivamente local');
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+}
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
-app.use(session({
-  secret: process.env.SESSION_SECRET || 'CAMBIA-ESTO-por-una-frase-larga-y-secreta',
+const sessionParser = session({
+  name: LOCAL_PILOT ? 'gvam-pilot.sid' : 'connect.sid',
+  secret: process.env.SESSION_SECRET || (LOCAL_PILOT ? crypto.randomBytes(32).toString('hex') : 'CAMBIA-ESTO-por-una-frase-larga-y-secreta'),
   resave: false,
   saveUninitialized: false,
-  cookie: { maxAge: 1000 * 60 * 60 * 8 } // 8 horas
-}));
+  cookie: { httpOnly: true, sameSite: 'strict', maxAge: 1000 * 60 * 60 * 8 }
+});
+app.use(sessionParser);
+const server = http.createServer(app);
 
 // -----------------------------------------------------------------------
 // Comandos permitidos (whitelist). El cliente NUNCA manda texto libre:
@@ -65,8 +81,11 @@ app.post('/api/login', async (req, res) => {
   if (!user || !bcrypt.compareSync(password || '', user.password_hash)) {
     return res.status(401).json({ error: 'Usuario o clave incorrectos' });
   }
-  req.session.user = { id: user.id, username: user.username, role: user.role, display_name: user.display_name };
-  res.json({ ok: true, user: req.session.user });
+  req.session.regenerate(err => {
+    if (err) return res.status(500).json({ error: 'Error de sesión' });
+    req.session.user = { id: user.id, username: user.username, role: user.role, display_name: user.display_name };
+    res.json({ ok: true, user: req.session.user });
+  });
 });
 
 app.post('/api/logout', (req, res) => {
@@ -136,7 +155,8 @@ app.post('/api/totems/:id/accion', requireLogin, async (req, res) => {
   if (!totem) return res.status(404).json({ error: 'No encontrado' });
 
   const accion = ACCIONES[req.body.accion];
-  if (!accion) return res.status(400).json({ error: 'Acción no permitida' });
+  if (!Object.prototype.hasOwnProperty.call(ACCIONES, req.body.accion)) return res.status(400).json({ error: 'Acción no permitida' });
+  if (accion.admin_only && req.session.user.role !== 'admin') return res.status(403).json({ error: 'Solo admin' });
 
   const ssh = new NodeSSH();
   try {
@@ -384,7 +404,12 @@ app.post('/api/admin/networks/:id/sync', requireAdmin, async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
+
+app.get('/api/admin/remote-pilot', requireAdmin, (req,res) => res.json({enabled: LOCAL_PILOT}));
+if (LOCAL_PILOT) {
+  require('./remote-pilot').install({ app, server, sessionParser, pool, requireAdmin, port:PORT });
+}
+
 
 // Espera a que Postgres este listo (util en Docker Compose al arrancar
 // los dos contenedores a la vez) antes de crear las tablas y arrancar.
@@ -401,7 +426,7 @@ async function start() {
     }
   }
   await initDb();
-  app.listen(PORT, () => console.log(`Dashboard de totems escuchando en http://localhost:${PORT}`));
+  server.listen(PORT, LOCAL_PILOT ? '127.0.0.1' : '0.0.0.0', () => console.log(`Dashboard de totems escuchando en http://127.0.0.1:${PORT}`));
 }
 
 start();

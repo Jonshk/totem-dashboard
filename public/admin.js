@@ -14,6 +14,8 @@ var CLIENTES = [];
 var TOTEMS_CACHE = [];
 var REDES_CACHE = [];
 var ACCIONES_CACHE = [];
+var REMOTE_PILOT = false;
+function abrirControlRemoto(id) { window.open("/remote.html?id=" + Number(id), "_blank", "noopener"); }
 var editandoTotemId = null;
 var clienteAbierto = null;
 var clienteEditando = null;
@@ -37,6 +39,7 @@ async function init() {
   var me = await fetch('/api/me').then(function(r){ return r.ok ? r.json() : null; });
   if (!me || me.role !== 'admin') { window.location.href = 'index.html'; return; }
   ACCIONES_CACHE = await fetch('/api/acciones').then(function(r){ return r.json(); });
+  REMOTE_PILOT = await fetch('/api/admin/remote-pilot').then(function(r){return r.ok ? r.json() : {};}).then(function(x){return !!x.enabled;}).catch(function(){return false;});
   await refrescarRedes();
   await refrescarClientes();
   await refrescarTotems();
@@ -135,6 +138,7 @@ function pintarFilaTotem(t) {
       '<div style="display:flex; gap:10px; align-items:center">' +
         '<div class="status" style="padding:3px 9px"><span class="dot" id="dot-' + t.id + '"></span> <span id="txt-' + t.id + '" style="font-size:12px">comprobando...</span></div>' +
         '<button class="icon-btn" title="Comprobar ahora" onclick="event.stopPropagation(); comprobarEstadoMini(' + t.id + ')"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button>' +
+        (REMOTE_PILOT ? '<button onclick="event.stopPropagation(); abrirControlRemoto(' + t.id + ')">Control remoto</button>' : '') +
         '<button class="secondary" onclick="event.stopPropagation(); irAEditarTotem(' + t.id + ')">Editar</button>' +
       '</div>' +
     '</div>' +
@@ -271,7 +275,7 @@ async function refrescarTotems() {
       var red = REDES_CACHE.find(function(n){ return n.zt_network_id === t.zt_network_id; });
       return '<tr><td>' + t.name + '</td><td>' + (t.location||'') + '</td><td>' + t.zerotier_ip + '</td>' +
         '<td>' + (red ? red.name : '-') + '</td><td>' + (cliente ? cliente.display_name : '-') + '</td>' +
-        '<td><button class="secondary" onclick="editarTotem(' + t.id + ')">Editar</button> ' +
+        '<td>' + (REMOTE_PILOT ? '<button onclick="abrirControlRemoto(' + t.id + ')">Control remoto</button> ' : '') + '<button class="secondary" onclick="editarTotem(' + t.id + ')">Editar</button> ' +
         '<button class="danger" onclick="borrarTotem(' + t.id + ')">Borrar</button></td></tr>';
     }).join('');
   pintarListaClientes();

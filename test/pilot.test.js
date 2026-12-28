@@ -1,0 +1,81 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const {spawn,execFileSync}=require('node:child_process');
+const net=require('node:net');
+const {Server}=require('ssh2');
+const WebSocket=require('ws');
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function freePort(){
+ const s=net.createServer();await new Promise(r=>s.listen(0,'127.0.0.1',r));const p=s.address().port;await new Promise(r=>s.close(r));return p;
+}
+function wsConnect(url,headers){
+ return new Promise((resolve,reject)=>{
+  const ws=new WebSocket(url,{headers});
+  ws.once('open',()=>resolve(ws));
+  ws.once('error',reject);
+  ws.once('unexpected-response',(_req,res)=>{res.resume();reject(new Error(String(res.statusCode)))});
+ });
+}
+function nextMessage(ws){return new Promise((resolve,reject)=>{let timer=setTimeout(()=>reject(Error('RFB sin respuesta')),4000);ws.once('message',m=>{clearTimeout(timer);resolve(m)});ws.once('error',e=>{clearTimeout(timer);reject(e)});});}
+test('Piloto aislado: login, admin, origin y túnel SSH a RFB de prueba', {timeout:30000}, async t=>{
+ const home=fs.mkdtempSync(path.join(os.tmpdir(),'gvam-pilot-test-'));
+ fs.mkdirSync(path.join(home,'.ssh'));
+ const key=path.join(home,'.ssh','fake_host');
+ execFileSync('ssh-keygen',['-q','-t','ed25519','-N','','-f',key]);
+ const fakePassword='fixture-only';
+ let forwards=0, input='';
+ const ssh=new Server({hostKeys:[fs.readFileSync(key)]},client=>{
+   client.on('authentication',ctx=>ctx.method==='password' && ctx.username==='fixture' && ctx.password===fakePassword ? ctx.accept() : ctx.reject(['password']));
+   client.on('error',()=>{});
+   client.on('tcpip',(accept,reject,info)=>{
+     if(info.destIP!=='127.0.0.1'||info.destPort!==5900)return reject();
+     forwards++;
+     const ch=accept();ch.on('error',()=>{});
+     ch.on('data',d=>{input+=d.toString();ch.write(Buffer.from('fixture-echo'));});
+     setTimeout(()=>ch.write(Buffer.from('RFB 003.008\n')),80);
+   });
+ });
+ await new Promise(r=>ssh.listen(0,'127.0.0.1',r));
+ const port=ssh.address().port, httpPort=await freePort();
+ const pub=fs.readFileSync(key+'.pub','utf8').trim().split(/\s+/).slice(0,2).join(' ');
+ fs.writeFileSync(path.join(home,'.ssh','known_hosts'),'[127.0.0.1]:'+port+' '+pub+'\n');
+ const proc=spawn(process.execPath,['pilot.js'],{cwd:path.join(__dirname,'..'),env:{...process.env,HOME:home,USERPROFILE:home,PILOT_PORT:String(httpPort)},stdio:['ignore','pipe','pipe']});
+ let output='';
+ proc.stdout.on('data',d=>output+=d.toString());proc.stderr.on('data',d=>output+=d.toString());
+ t.after(()=>{proc.kill();ssh.close();fs.rmSync(home,{recursive:true,force:true});});
+ for(let i=0;i<80&&!output.includes('escuchando');i++)await delay(100);
+ assert.ok(output.includes('escuchando'),'El piloto debe iniciar');
+ const base='http://127.0.0.1:'+httpPort;
+ const adminPass=/Clave temporal del portal: (\S+)/.exec(output)?.[1];
+ assert.ok(adminPass);
+ const api=async(method,url,body,cookie)=>fetch(base+url,{method,headers:{'Content-Type':'application/json',...(cookie?{cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ let r=await api('POST','/api/login',{username:'admin',password:adminPass});
+ assert.equal(r.status,200);const admin=r.headers.get('set-cookie').split(';')[0];
+ assert.equal((await api('GET','/api/admin/remote-pilot',null,admin)).status,200);
+ assert.equal((await api('GET','/vendor/novnc/core/rfb.js',null,admin)).status,200);
+ assert.equal((await api('GET','/vendor/novnc/core/rfb.js',null,null)).status,403);
+ r=await api('POST','/api/admin/networks',{zt_network_id:'0000000000000000',name:'Fixture'},admin);assert.equal(r.status,200,await r.text());
+ r=await api('POST','/api/admin/totems',{name:'Fixture',zerotier_ip:'127.0.0.1',ssh_user:'fixture',ssh_password:fakePassword,ssh_port:port,zt_network_id:'0000000000000000'},admin);
+ assert.equal(r.status,200);const id=(await r.json()).id;
+ r=await api('GET','/api/admin/totems/'+id+'/remote-info',null,admin);assert.equal(r.status,200);let info=await r.json();assert.equal(info.knownHost,true);assert.ok(!JSON.stringify(info).includes(fakePassword));
+ const url='ws://127.0.0.1:'+httpPort+'/ws/admin/remote/'+id;
+ await assert.rejects(wsConnect(url,{Origin:base}),/403/);
+ await assert.rejects(wsConnect(url,{Origin:'https://example.invalid',Cookie:admin}),/403/);
+ r=await api('POST','/api/admin/clientes',{username:'fixture-client',password:'fixture-client-password',display_name:'Fixture Client'},admin);assert.equal(r.status,200);
+ r=await api('POST','/api/login',{username:'fixture-client',password:'fixture-client-password'});assert.equal(r.status,200);const user=r.headers.get('set-cookie').split(';')[0];
+ await assert.rejects(wsConnect(url,{Origin:base,Cookie:user}),/403/);
+ const ws=await wsConnect(url,{Origin:base,Cookie:admin});
+ const m=await nextMessage(ws);assert.equal(m.toString(),'RFB 003.008\n');
+ const response=nextMessage(ws);ws.send(Buffer.from('RFB 003.008\n'));
+ assert.equal((await response).toString(),'fixture-echo');
+ assert.equal(forwards,1);assert.equal(input,'RFB 003.008\n');
+ await new Promise(resolve=>{ws.once('close',resolve);ws.close()});
+ await delay(100);
+ // Second session after disconnection succeeds without exposing credentials.
+ const ws2=await wsConnect(url,{Origin:base,Cookie:admin}); assert.equal((await nextMessage(ws2)).toString(),'RFB 003.008\n');
+ await new Promise(resolve=>{ws2.once('close',resolve);ws2.close()});assert.equal(forwards,2);
+});

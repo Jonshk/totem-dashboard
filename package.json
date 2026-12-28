@@ -5,14 +5,20 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "pilot": "node pilot.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@novnc/novnc": "^1.7.0",
+    "bcryptjs": "^2.4.3",
     "express": "^4.19.2",
     "express-session": "^1.18.0",
+    "node-ssh": "^13.2.0",
     "pg": "^8.12.0",
-    "bcryptjs": "^2.4.3",
-    "node-ssh": "^13.2.0"
+    "pg-mem": "^3.0.14",
+    "ssh2": "^2.0.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "nodemon": "^3.1.4"
