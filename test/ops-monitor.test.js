@@ -72,3 +72,11 @@ test('reachable SSH with failed Windows command exposes safe diagnostics during 
   advance(60000);await monitor.refresh();d=monitor.getSnapshot(t1);assert.match(d.ssh.error,/código de salida 1/);
  }finally{monitor.stop();}
 });
+test('restricted Windows account reports online with partial metrics, never invented values',async()=>{
+ const partial={...fields,metricsLimited:true,cpuPct:null,ramPct:null,uptimeSeconds:null,lastBoot:null};
+ const {monitor}=fixture({list:[t1],read:async()=>parseMetrics(partial)});
+ try{
+  await monitor.refresh();const d=monitor.getSnapshot(t1);
+  assert.equal(d.ssh.status,'online');assert.equal(d.metricsLimited,true);assert.equal(d.metrics.cpuPct,null);assert.equal(d.metrics.ramPct,null);assert.equal(d.metrics.diskFreeGB,80);
+ }finally{monitor.stop();}
+});

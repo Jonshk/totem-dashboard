@@ -11,15 +11,30 @@ function connectionError(error,stage='connect'){
  if(/ECONNREFUSED|ECONNRESET|ENETUNREACH|EHOSTUNREACH|connection reset|closed|SSH cerrado/i.test(message))return 'La conexión SSH fue rechazada, interrumpida o cerrada por el equipo.';
  return stage==='command'?'No se pudo confirmar la ejecución del comando.':'No se pudo establecer una sesión SSH verificada.';
 }
-function exitMessage(code,signal){
+function exitMessage(code,signal,stderr){
  if(code===null||code===undefined)return signal?'El comando se interrumpió sin confirmar el resultado.':'Windows cerró el comando sin devolver un código de salida; resultado no confirmado.';
- return 'Windows ejecutó el comando, pero devolvió el código de salida '+Number(code)+'.';
+ return 'Windows ejecutó el comando, pero devolvió el código de salida '+Number(code)+'.'+(/access denied|acceso denegado|permissiondenied|0x80041003/i.test(String(stderr||''))?' Acceso denegado: la cuenta SSH no tiene permisos para esta operación.':'');
+}
+// CLIXML from Windows PowerShell carries serialized progress and error streams.
+ // Decode only text nodes; never parse external XML entities or execute content.
+function readablePowerShell(value){
+ const text=String(value||'').slice(0,65536),marker=text.indexOf('#< CLIXML');
+ if(marker<0)return text;
+ const prefix=text.slice(0,marker).trim();
+ const entities={'amp':'&','lt':'<','gt':'>','quot':'"','apos':"'"};
+ const decode=v=>v.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi,(m,k)=>{
+  if(k[0]!=='#')return entities[k]||m;
+  const n=k[1].toLowerCase()==='x'?parseInt(k.slice(2),16):Number(k.slice(1));
+  return n>=0&&n<=0x10ffff?String.fromCodePoint(n):m;
+ }).replace(/_x([0-9a-f]{4})_/gi,(_,hex)=>String.fromCharCode(parseInt(hex,16)));
+ const records=[...text.slice(marker).matchAll(/<S\b[^>]*\bS="(?:Error|Warning|Verbose|Information)"[^>]*>([\s\S]*?)<\/S>/gi)].map(m=>decode(m[1]).trim()).filter(Boolean);
+ return [prefix,...records].filter(Boolean).join('\n')||'';
 }
 function cleanOutput(value,secrets=[]){
- let text=String(value||'').replace(/[\x00-\x08\x0B-\x1F\x7F]/g,'');
+ let text=readablePowerShell(value).replace(/[\x00-\x08\x0B-\x1F\x7F]/g,'');
  for(const s of secrets)if(typeof s==='string'&&s.length)text=text.split(s).join('[oculto]');
  // No encoded commands, private key material, or credential-bearing assignments in output.
  text=text.replace(/(-EncodedCommand\s+)[A-Za-z0-9+/=]+/gi,'$1[oculto]').replace(/-----BEGIN [^-]+PRIVATE KEY-----[\s\S]*?-----END [^-]+PRIVATE KEY-----/g,'[oculto]').replace(/((?:password|contrase(?:ñ|n)a|passphrase)\s*[:=]\s*)[^\r\n]+/gi,'$1[oculto]');
  return text.slice(0,8000);
 }
-module.exports={connectionError,exitMessage,cleanOutput};
+module.exports={connectionError,exitMessage,cleanOutput,readablePowerShell};

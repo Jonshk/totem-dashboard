@@ -7,26 +7,32 @@ const intervalMs = 45000, cacheMs = 15000, retryMs = 5 * 60000;
 
 const powershell = `$ErrorActionPreference='SilentlyContinue'
 function ReadState([string]$name) {
-  $s = Get-Service -Name $name -ErrorAction SilentlyContinue
-  if ($null -eq $s) { return 'unknown' }
-  if ($s.Status -eq 'Running') { return 'online' }
-  return 'offline'
+  try {
+    $s = Get-Service -Name $name -ErrorAction Stop
+    if ($s.Status -eq 'Running') { return 'online' }
+    return 'offline'
+  } catch { return 'unknown' }
 }
-$chrome = Get-Process -Name chrome -ErrorAction SilentlyContinue
-$chromeStatus = if ($chrome) {'online'} else {'offline'}
-$os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
-$cpu = Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Measure-Object LoadPercentage -Average
-$disk = $null
-if ($os -and $os.SystemDrive) { $disk = Get-CimInstance Win32_LogicalDisk -Filter ("DeviceID='" + $os.SystemDrive + "'") }
-$r = @{ sshd=(ReadState 'sshd'); vnc=(ReadState 'tvnserver'); zerotier=(ReadState 'ZeroTierOneService'); chrome=$chromeStatus; cpuPct=$null; ramPct=$null; diskFreePct=$null; diskFreeGB=$null; uptimeSeconds=$null; lastBoot=$null; temperatureC=$null }
+$chromeStatus='unknown'
+try {
+  $chrome=Get-Process -ErrorAction Stop | Where-Object {$_.ProcessName -eq 'chrome'}
+  $chromeStatus=if($chrome){'online'}else{'offline'}
+} catch {}
+$os=$null; $cpu=$null; $zone=$null; $disk=$null
+try { $os=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } catch {}
+try { $cpu=Get-CimInstance Win32_Processor -ErrorAction Stop | Measure-Object LoadPercentage -Average } catch {}
+try { if($env:SystemDrive){$disk=[System.IO.DriveInfo]::new($env:SystemDrive)} } catch {}
+$r = @{ sshd=(ReadState 'sshd'); vnc=(ReadState 'tvnserver'); zerotier=(ReadState 'ZeroTierOneService'); chrome=$chromeStatus; cpuPct=$null; ramPct=$null; diskFreePct=$null; diskFreeGB=$null; uptimeSeconds=$null; lastBoot=$null; temperatureC=$null; metricsLimited=($null -eq $os -or $null -eq $cpu) }
 if ($null -ne $cpu.Average) { $r.cpuPct=[math]::Round($cpu.Average,1) }
 if ($os -and $os.TotalVisibleMemorySize -gt 0) { $r.ramPct=[math]::Round(100*(1-$os.FreePhysicalMemory/$os.TotalVisibleMemorySize),1) }
 if ($os -and $os.LastBootUpTime) { $r.lastBoot=$os.LastBootUpTime.ToUniversalTime().ToString('o'); $r.uptimeSeconds=[math]::Max(0,[math]::Round(((Get-Date)-$os.LastBootUpTime).TotalSeconds)) }
-if ($disk -and $disk.Size -gt 0) { $r.diskFreePct=[math]::Round(100*$disk.FreeSpace/$disk.Size,1); $r.diskFreeGB=[math]::Round($disk.FreeSpace/1GB,2) }
+try {
+  if($disk -and $disk.IsReady -and $disk.TotalSize -gt 0){$r.diskFreePct=[math]::Round(100*$disk.AvailableFreeSpace/$disk.TotalSize,1);$r.diskFreeGB=[math]::Round($disk.AvailableFreeSpace/1GB,2)}
+} catch {}
 # Only expose plausible readings from an actual ACPI thermal sensor; this is not CPU temperature.
-$zone=Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Where-Object { $_.CurrentTemperature -gt 2531 -and $_.CurrentTemperature -lt 4232 } | Measure-Object CurrentTemperature -Maximum
+try { $zone=Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop | Where-Object { $_.CurrentTemperature -gt 2531 -and $_.CurrentTemperature -lt 4232 } | Measure-Object CurrentTemperature -Maximum } catch {}
 if ($null -ne $zone.Maximum) { $r.temperatureC=[math]::Round($zone.Maximum/10-273.15,1) }
-$r | ConvertTo-Json -Compress
+try { $json=$r | ConvertTo-Json -Compress -ErrorAction Stop; Write-Output $json; exit 0 } catch { exit 1 }
 `;
 const command = 'powershell.exe -NoProfile -NonInteractive -EncodedCommand '+Buffer.from(powershell,'utf16le').toString('base64');
 const states = new Set(['online','offline','unknown']);
@@ -37,7 +43,7 @@ function parseMetrics(raw) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error('Respuesta inválida');
   if (!states.has(x.sshd) || !states.has(x.vnc) || !states.has(x.chrome) || !states.has(x.zerotier)) throw new Error('Respuesta incompleta');
   const boot = typeof x.lastBoot==='string' && Number.isFinite(Date.parse(x.lastBoot)) ? new Date(x.lastBoot).toISOString() : null;
-  return {sshd:stat(x.sshd),vnc:stat(x.vnc),chrome:stat(x.chrome),zerotier:stat(x.zerotier),metrics:{
+  return {metricsLimited:x.metricsLimited===true,sshd:stat(x.sshd),vnc:stat(x.vnc),chrome:stat(x.chrome),zerotier:stat(x.zerotier),metrics:{
     cpuPct:bounded(x.cpuPct,0,100),ramPct:bounded(x.ramPct,0,100),diskFreePct:bounded(x.diskFreePct,0,100),
     diskFreeGB:bounded(x.diskFreeGB,0,1e9),temperatureC:bounded(x.temperatureC,-20,150),temperatureSource: bounded(x.temperatureC,-20,150)===null?null:'ACPI thermal zone (no CPU)',
     uptimeSeconds:bounded(x.uptimeSeconds,0,1e10),lastBoot:boot

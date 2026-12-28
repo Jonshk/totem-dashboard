@@ -3,9 +3,27 @@ const {NodeSSH}=require('node-ssh');
 const {connectionError,exitMessage,cleanOutput}=require('./ssh-diagnostics');
 const ps = script => 'powershell.exe -NoProfile -NonInteractive -EncodedCommand '+Buffer.from(script,'utf16le').toString('base64');
 const ACTIONS=Object.freeze({
-  ver_estado:{label:'Estado del equipo',cmd:ps("Get-CimInstance Win32_OperatingSystem -ErrorAction Stop | Select-Object CSName,Caption,LastBootUpTime | Format-List"),destructive:false,admin_only:false},
+  ver_estado:{label:'Estado del equipo',cmd:ps(`
+$ErrorActionPreference='Stop'
+$os=$null
+$version=$null
+try { $os=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } catch {}
+try { $version=Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion' -ErrorAction Stop } catch {}
+$caption=if($os){$os.Caption}elseif($version.ProductName){$version.ProductName}else{[Environment]::OSVersion.VersionString}
+$boot=if($os -and $os.LastBootUpTime){$os.LastBootUpTime}else{'No disponible (permisos WMI)'}
+[PSCustomObject]@{ Equipo=$env:COMPUTERNAME; Usuario=[Security.Principal.WindowsIdentity]::GetCurrent().Name; Windows=$caption; Version=[Environment]::OSVersion.Version.ToString(); UltimoArranque=$boot; HoraLocal=(Get-Date); Consulta=if($os){'Completa'}else{'Basica: WMI no disponible'} } | Format-List
+exit 0
+`),destructive:false,admin_only:false},
   ver_ip:{label:'IP y red',cmd:'ipconfig',destructive:false,admin_only:true},
-  ver_disco:{label:'Espacio en disco',cmd:ps("Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID,Size,FreeSpace | Format-Table"),destructive:false,admin_only:false},
+  ver_disco:{label:'Espacio en disco',cmd:ps(`
+$ErrorActionPreference='Stop'
+$drives=@(foreach($d in [System.IO.DriveInfo]::GetDrives()){
+  try { if($d.DriveType -eq 'Fixed' -and $d.IsReady){[PSCustomObject]@{Unidad=$d.Name; TotalGB=[math]::Round($d.TotalSize/1GB,2); LibreGB=[math]::Round($d.AvailableFreeSpace/1GB,2)}} } catch {}
+})
+if($drives.Count -eq 0){Write-Output 'No se pudieron consultar las unidades con esta cuenta.';exit 1}
+$drives | Format-Table -AutoSize
+exit 0
+`),destructive:false,admin_only:false},
   ver_procesos:{label:'Procesos activos',cmd:'tasklist',destructive:false,admin_only:true},
   diagnostico:{label:'Diagnóstico de servicios',cmd:ps("Get-Service sshd,tvnserver,ZeroTierOneService -ErrorAction SilentlyContinue | Select-Object Name,Status,StartType | Format-Table"),destructive:false,admin_only:false},
   reiniciar_chrome:{label:'Reiniciar Chrome (el supervisor del kiosco debe abrirlo)',cmd:'taskkill /F /IM chrome.exe',destructive:true,admin_only:false},
@@ -126,7 +144,7 @@ function installActions({app,pool,requireOperator,requireAdmin,sshOptions,audit,
        const r=await execute(t,a.cmd);
        ok=r.code===0;
        exitCode=r.code??null;
-       if(ok)output=r.stdout;else{error=exitMessage(r.code,r.signal);detail=[r.stderr,r.stdout].filter(Boolean).join('\n').slice(0,8000);}
+       if(ok)output=r.stdout;else{error=exitMessage(r.code,r.signal,r.stderr);detail=[r.stderr,r.stdout].filter(Boolean).join('\n').slice(0,8000);}
       } catch(e) {error=e.message;}
       await safeAudit(u,t,action,ok,error||'Comando aceptado por el equipo.');
       return {id:t.id,ok,output,error,detail,exitCode};

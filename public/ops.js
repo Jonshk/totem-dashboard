@@ -130,7 +130,7 @@
     location.assign('/remote.html?id='+encodeURIComponent(id));
   }
   function openDetail(id){const d=devices.find(x=>String(x.id)===id);if(!d)return;activeId=id;$('detail-title').textContent=d.name||'Tótem '+id;$('detail-sub').textContent=[d.ip,d.client,d.location,d.network].filter(Boolean).join(' · ');show('detail-error','');renderDetail(d);$('detail').showModal();loadHistory('detail-history',id);}
-  function renderDetailInfo(d,info){info.replaceChildren(badge(deviceState(d)),services(d),metrics(d,true),el('p','','Última respuesta: '+date(d.lastSeen)+' · Última comprobación: '+date(d.checkedAt)));if(d.ssh?.error)info.append(el('div','notice error','SSH: '+d.ssh.error+(d.ssh.retryAfter?' · Próxima comprobación: '+date(d.ssh.retryAfter):'')));if(Array.isArray(d.alerts))for(const a of d.alerts)info.append(el('div','alert',alertText(a)));}
+  function renderDetailInfo(d,info){info.replaceChildren(badge(deviceState(d)),services(d),metrics(d,true),el('p','','Última respuesta: '+date(d.lastSeen)+' · Última comprobación: '+date(d.checkedAt)));if(d.metricsLimited)info.append(el('div','notice','Consulta básica: WMI no está disponible con esta cuenta. Las métricas sin permiso aparecen como desconocidas.'));if(d.ssh?.error)info.append(el('div','notice error','SSH: '+d.ssh.error+(d.ssh.retryAfter?' · Próxima comprobación: '+date(d.ssh.retryAfter):'')));if(Array.isArray(d.alerts))for(const a of d.alerts)info.append(el('div','alert',alertText(a)));}
   function renderDetail(d) {
     const id=String(d.id),body=$('detail-body');body.replaceChildren();const info=el('div');info.id='detail-info';renderDetailInfo(d,info);body.append(info);
     const controls=el('div','detail-actions');controls.append(btn('🖥 Abrir control remoto',()=>openRemote(id),''));

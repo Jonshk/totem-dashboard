@@ -77,3 +77,17 @@ test('SSH connection failure categories do not expose raw credentials',()=>{
  assert.doesNotMatch(connectionError(new Error('secret')),/secret/);
  assert.equal(cleanOutput('password: secret\nOutput secret',['secret']),'password: [oculto]\nOutput [oculto]');
 });
+test('basic Windows status tolerates WMI denial and disk uses read-only DriveInfo',()=>{
+ const status=Buffer.from(ACTIONS.ver_estado.cmd.split(' ').pop(),'base64').toString('utf16le');
+ assert.match(status,/try \{ \$os=Get-CimInstance .* -ErrorAction Stop \} catch \{\}/);
+ assert.match(status,/\$env:COMPUTERNAME/);assert.match(status,/No disponible \(permisos WMI\)/);assert.match(status,/Basica: WMI no disponible/);
+ const disk=Buffer.from(ACTIONS.ver_disco.cmd.split(' ').pop(),'base64').toString('utf16le');assert.match(disk,/DriveInfo\]::GetDrives/);assert.doesNotMatch(disk,/Get-CimInstance/);
+});
+test('PowerShell CLIXML exposes readable access-denied error without XML or secrets',async()=>{
+ const raw='#< CLIXML\r\n<Objs><Obj S="progress"><MS><S N="x">Preparing modules</S></MS></Obj><S S="Error">Get-CimInstance : Access denied _x000D__x000A_</S><S S="Error">At line:1 &lt;detail&gt; SSHsecret</S></Objs>';
+ const f=fixture('admin',{result:{code:1,stdout:'',stderr:raw}});
+ const r=await f.request('POST','/api/ops/bulk',{ids:[1],action:'ver_estado'}),result=r.json.results[0];
+ assert.match(result.error,/Acceso denegado/);assert.match(result.detail,/Get-CimInstance : Access denied/);assert.match(result.detail,/<detail>/);
+ assert.doesNotMatch(result.detail,/CLIXML|<Objs>|Preparing modules|SSHsecret/);
+ const {cleanOutput}=require('../ssh-diagnostics');assert.equal(cleanOutput('#< CLIXML\n<Objs><Obj S="progress"/></Objs>'),'');
+});
