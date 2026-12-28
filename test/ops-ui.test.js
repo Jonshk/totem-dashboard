@@ -9,7 +9,11 @@ test('unified operations panel uses native admin sections without classic links'
   const fs=require('node:fs'),path=require('node:path');
   const read=name=>fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
   const ops=read('ops.html'),admin=read('admin.html');
-  assert.doesNotMatch(ops,/Panel clásico|CONEXIÓN SEGURA|id="admin-link"/);
+  assert.doesNotMatch(ops,/Panel clásico|CONEXIÓN SEGURA|PILOTO LOCAL|Tu parque de tótems|Estado, diagnóstico|id="admin-link"/);
+  assert.match(ops,/<div class="eyebrow">CENTRO DE CONTROL<\/div>/);
+  assert.match(ops,/<h1>GTotems<\/h1>/);
+  assert.match(read("index.html"),/<h1>GTotems<\/h1>/);
+  assert.doesNotMatch(read("remote.html"),/PILOTO LOCAL/);
   assert.match(ops,/id="ops-nav"[^>]*hidden/);
   assert.match(ops,/id="admin-panels"[^>]*hidden/);
   const tabs=[...ops.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]);
