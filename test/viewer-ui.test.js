@@ -27,3 +27,26 @@ test('fullscreen toggles the workspace without disconnecting the viewer and retu
  await $('fullscreen').events.click();assert.equal(fullCount,1);assert.equal($('fullscreen-label').textContent,'Salir de pantalla completa');assert.equal($('fullscreen').attrs['aria-pressed'],'true');
  await $('fullscreen').events.click();assert.equal(exitCount,1);assert.equal($('fullscreen-label').textContent,'Pantalla completa');assert.equal($('connect').disabled,false);
 });
+
+test('Ctrl+Alt+Supr is sent directly only in an active control session',async()=>{
+ const nodes=new Map();let sends=0,client;
+ class FakeRFB{
+  constructor(){client=this;this.events={};}
+  addEventListener(k,fn){this.events[k]=fn}
+  sendCtrlAltDel(){sends++}
+  focus(){}
+  disconnect(){}
+ }
+ const document={addEventListener(){},getElementById(id){
+  if(!nodes.has(id))nodes.set(id,{checked:true,attrs:{},events:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,fn){this.events[k]=fn},focus(){}});
+  return nodes.get(id);
+ }};
+ const ctx={document,URLSearchParams,FakeRFB,location:{search:'?id=7',protocol:'http:',host:'localhost'},addEventListener(){},clearTimeout(){},setTimeout(){return 1},fetch:async(url)=>({ok:true,json:async()=>url==='/api/me'?{role:'admin'}:{name:'Prueba',ip:'10.0.0.7',sshPort:22,knownHost:true}}),confirm(){throw Error('No debe aparecer una confirmación nativa')}};
+ vm.runInNewContext(read('remote.js').replace(/^import .*?;\n/,'const RFB=FakeRFB;\n'),ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ const $=id=>document.getElementById(id);$('cad').events.click();assert.equal(sends,0);
+ $('connect').events.click();client.events.connect();assert.equal($('cad').disabled,true);$('cad').events.click();assert.equal(sends,0);
+ $('readonly').checked=false;$('readonly').events.change();assert.equal($('cad').disabled,false);
+ $('cad').events.click();assert.equal(sends,1);
+ $('disconnect').events.click();$('cad').events.click();assert.equal(sends,1);
+});

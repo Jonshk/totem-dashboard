@@ -100,7 +100,7 @@ $('readonly').addEventListener('change',()=>{
   controls();
 });
 $('auto').addEventListener('change',()=>{if(!$('auto').checked && timer){clearTimeout(timer);timer=null;if(!live)failed('Reconexión cancelada')}});
-$('cad').addEventListener('click',()=>{if(live && !$('readonly').checked && rfb && confirm('¿Enviar Ctrl+Alt+Supr al tótem?'))rfb.sendCtrlAltDel()});
+$('cad').addEventListener('click',()=>{if(live && !$('readonly').checked && rfb){rfb.sendCtrlAltDel();rfb.focus?.();}});
 $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('remote-workspace').requestFullscreen();}catch{status('Pantalla completa no disponible')}});
 document.addEventListener('fullscreenchange',()=>{const full=Boolean(document.fullscreenElement);$('fullscreen-label').textContent=full?'Salir de pantalla completa':'Pantalla completa';$('fullscreen').setAttribute('aria-pressed',String(full));});
 $('screenshot').addEventListener('click',()=>{
