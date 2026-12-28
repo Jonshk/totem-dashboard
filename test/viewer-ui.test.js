@@ -83,3 +83,21 @@ test('quality profile changes negotiate noVNC encoding without reconnecting or r
  $('quality').value='equilibrado';$('quality').events.change();assert.equal(client.qualityLevel,6);
  assert.equal(connections,1);assert.equal(client.viewOnly,true);
 });
+
+test('fit and native zoom change local rendering only, preserve connection and show resolution',async()=>{
+ const nodes=new Map();let client,connections=0;
+ class FakeRFB{
+  constructor(){client=this;this.events={};connections++}
+  addEventListener(k,fn){this.events[k]=fn}
+  disconnect(){}
+ }
+ const document={addEventListener(){},getElementById(id){if(!nodes.has(id))nodes.set(id,{value:id==='zoom'?'fit':'',checked:true,attrs:{},events:{},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,fn){this.events[k]=fn},focus(){},querySelector(){return {width:1080,height:1920}}});return nodes.get(id)}};
+ const ctx={document,URLSearchParams,FakeRFB,location:{search:'?id=7',protocol:'http:',host:'localhost'},addEventListener(){},clearTimeout(){},setTimeout(){return 1},fetch:async(url)=>({ok:true,json:async()=>url==='/api/me'?{role:'admin'}:{name:'Prueba',ip:'10.0.0.7',sshPort:22,knownHost:true}})};
+ vm.runInNewContext(read('remote.js').replace(/^import .*?;\n/,'const RFB=FakeRFB;\n'),ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ const $=id=>document.getElementById(id);
+ assert.match(read('remote.html'),/id="zoom"/);
+ $('connect').events.click();client.events.connect();assert.equal(client.scaleViewport,true);assert.equal($('resolution').textContent,'1080 × 1920 px');
+ $('zoom').value='native';$('zoom').events.change();assert.equal(client.scaleViewport,false);assert.equal(client.clipViewport,false);assert.equal(client.resizeSession,false);assert.match($('zoom-hint').textContent,/desplazamiento/);
+ $('zoom').value='fit';$('zoom').events.change();assert.equal(client.scaleViewport,true);assert.equal(connections,1);assert.equal(client.viewOnly,true);
+});

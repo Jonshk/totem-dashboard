@@ -27,3 +27,7 @@
 @media(max-height:440px){.remote-workspace{padding:4px;gap:4px}.viewer-header{padding:5px 8px}.viewer-name .eyebrow,.viewer-name p,.viewer-footer{display:none}.viewer-toolbar{padding:4px}.remote-workspace{grid-template-rows:auto auto minmax(0,1fr)}}
 .viewer-quality{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin:0;color:var(--muted);font-size:12px}
 .viewer-quality select{width:auto;min-width:118px;margin:0;padding:7px 25px 7px 9px;min-height:34px;font-size:12px}
+.viewer-display-info{display:flex;align-items:center;gap:12px}
+#resolution{font-variant-numeric:tabular-nums}
+.viewer-zoom select{min-width:145px}
+#screen>div:not(#placeholder){overscroll-behavior:contain}

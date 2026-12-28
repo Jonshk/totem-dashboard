@@ -10,6 +10,18 @@ const qualityProfiles=Object.freeze({
   equilibrado:Object.freeze({quality:6,compression:2}),
   nitido:Object.freeze({quality:8,compression:2})
 });
+function applyZoom(client){
+  if(!client)return;
+  const native=$('zoom').value==='native';
+  client.clipViewport=false;
+  client.scaleViewport=!native;
+  client.resizeSession=false;
+  $('zoom-hint').textContent=native?'Tamaño real · usa las barras de desplazamiento':'Ajustado a la ventana';
+}
+function updateResolution(){
+  const canvas=$('screen').querySelector?.('canvas');
+  $('resolution').textContent=canvas?.width&&canvas?.height?canvas.width+' × '+canvas.height+' px':'';
+}
 function applyQuality(client){
   if(!client)return;
   const profile=qualityProfiles[$('quality').value]||qualityProfiles.rapido;
@@ -33,7 +45,7 @@ function clearCredentials(){
 function finish(msg,kind=''){
   stopped=true; generation++; clearTimeout(timer); timer=null;
   clearTimeout(stableTimer); stableTimer=null;
-  clearCredentials();password='';live=false;
+  clearCredentials();password='';live=false;$('resolution').textContent='';
   if(rfb){try{rfb.disconnect()}catch{}rfb=null;}
   placeholder(kind==='error'?'Conexión interrumpida':'Sesión remota',kind==='error'?msg:'Pulsa Conectar para iniciar una sesión.');
   status(msg,kind);controls();
@@ -70,14 +82,14 @@ function open(){
   let client, submitted=Boolean(password);
   try {
     client=new RFB($('screen'),url,password?{credentials:{password}}:{});
-    rfb=client;client.scaleViewport=true;client.resizeSession=false;client.viewOnly=$('readonly').checked;applyQuality(client);
+    rfb=client;client.viewOnly=$('readonly').checked;applyZoom(client);applyQuality(client);
   }catch{failed('No fue posible iniciar el visor');return;}
   client.addEventListener('connect',()=>{
     if(current!==generation)return;
     reached=true;live=true;
     // Do not reset the retry budget until the connection has remained stable.
     clearTimeout(stableTimer);stableTimer=setTimeout(()=>{if(current===generation&&live)retries=0},60000);
-    clearCredentials();$('placeholder').hidden=true;status($('readonly').checked?'Conectado · Solo visualizar':'Conectado · Control activo','live');controls();
+    clearCredentials();$('placeholder').hidden=true;updateResolution();status($('readonly').checked?'Conectado · Solo visualizar':'Conectado · Control activo','live');controls();
   });
   client.addEventListener('credentialsrequired',()=>{
     if(current!==generation || stopped)return;
@@ -114,6 +126,7 @@ $('readonly').addEventListener('change',()=>{
   controls();
 });
 $('quality').addEventListener('change',()=>applyQuality(rfb));
+$('zoom').addEventListener('change',()=>{applyZoom(rfb);updateResolution();});
 $('auto').addEventListener('change',()=>{if(!$('auto').checked && timer){clearTimeout(timer);timer=null;if(!live)failed('Reconexión cancelada')}});
 $('cad').addEventListener('click',()=>{if(live && !$('readonly').checked && rfb){rfb.sendCtrlAltDel();rfb.focus?.();}});
 $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('remote-workspace').requestFullscreen();}catch{status('Pantalla completa no disponible')}});
