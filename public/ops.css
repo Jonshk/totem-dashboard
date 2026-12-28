@@ -60,3 +60,12 @@ input,select{width:100%;margin-top:5px;padding:8px 11px;color:var(--ink);backgro
 .install-password .password-eye{position:absolute;right:5px;top:50%;transform:translateY(-42%);height:32px;width:32px;display:grid;place-items:center;background:transparent;color:var(--muted);padding:5px;border:0}.password-eye svg{height:20px;width:20px}.password-eye[aria-pressed=true]{color:var(--accent)}.password-eye:hover:not(:disabled){background:var(--accent-soft)}
 @media(max-width:850px){.detail-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.detail-title-block{flex-wrap:wrap;gap:9px}.device-detail-header,.detail-surface{padding:14px}.install-fields{grid-template-columns:1fr}}
 @media(max-width:480px){.device-detail-header{padding:10px}.detail-nav button{padding:8px 10px}.detail-stats .metric{padding:12px;min-height:76px}.detail-stats .metric b{font-size:17px}.detail-config-card,.detail-maintenance{align-items:flex-start;flex-direction:column}}
+
+/* Customer workspace keeps the same visual language, with a restricted action list. */
+.client-content .cards{grid-template-columns:1fr}
+.client-content .filters{grid-template-columns:2fr 1fr}
+.client-summary{grid-template-columns:repeat(5,minmax(0,1fr))}
+.client-operation-panel .action-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#client-detail-info .detail-service-box .badge{margin-top:8px;margin-right:6px}
+@media(max-width:850px){.client-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.client-operation-panel .action-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:500px){.client-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.client-content .filters{grid-template-columns:1fr}}

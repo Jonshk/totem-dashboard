@@ -213,10 +213,12 @@ app.post('/api/totems/:id/accion', requireLogin, async (req, res) => {
         console.error('Aviso: error de socket SSH tras la respuesta (ignorado):', e.message);
       });
     }
-    const result = await ssh.execCommand(accion.cmd);
+    const clientPilot=LOCAL_PILOT&&req.session.user.role==='client';
+    const result = await ssh.execCommand(clientPilot&&req.body.accion==='ver_estado'?'echo %COMPUTERNAME% && date /t && time /t':accion.cmd);
+    if(LOCAL_PILOT)try{monitor?.noteSSH?.(totem);}catch{}
     ssh.dispose();
     await auditReq(req,req.body.accion,result.code===0,result.code===0?'Comando ejecutado':'Comando devolvió error',totem);
-    res.json({ ok: result.code===0, stdout: result.stdout, stderr: result.stderr });
+    res.json(clientPilot?{ok:result.code===0,stdout:req.body.accion==='ver_estado'&&result.code===0?require('./ssh-diagnostics').cleanOutput(result.stdout):'',stderr:''}:{ok:result.code===0,stdout:result.stdout,stderr:result.stderr});
   } catch (err) {
     ssh.dispose();await auditReq(req,req.body.accion,false,'Fallo de conexión o ejecución',totem);
     res.status(500).json({ error: LOCAL_PILOT?'No se pudo conectar por SSH: revisa acceso y huella del host':'No se pudo conectar por SSH: ' + err.message });
@@ -519,6 +521,26 @@ if (LOCAL_PILOT) {
   monitor=require('./ops-monitor').installMonitoring({app,pool,requireOperator,sshOptions,audit,enabled:true});
   require('./ops-actions').installActions({app,pool,requireOperator,requireAdmin,sshOptions,audit,monitor});
   require('./remote-pilot').install({app,server,sessionParser,pool,requireAdmin,requireOperator,port:PORT,sshOptions,audit});
+  const requireClient=(req,res,next)=>req.session.user.role==='client'&&req.session.user.client_id!=null?next():res.status(403).json({error:'Solo clientes'});
+  app.get('/api/client/overview',requireLogin,requireClient,async(req,res)=>{
+    try{
+      const {rows}=await pool.query('SELECT * FROM totems WHERE owner_client_id=$1 ORDER BY id',[req.session.user.client_id]);
+      const devices=rows.map(t=>{
+        const d=monitor.getSnapshot(t),m=d.metrics||{};
+        return {id:t.id,name:t.name,location:t.location||'',state:d.maintenance?'maintenance':d.ssh.status,connected:d.ssh.status==='online',application:d.chrome,checkedAt:d.checkedAt,lastSeen:d.lastSeen,metrics:{cpuPct:m.cpuPct??null,ramPct:m.ramPct??null,diskFreePct:m.diskFreePct??null,uptimeSeconds:m.uptimeSeconds??null,lastBoot:m.lastBoot??null}};
+      });
+      res.json({devices});
+    }catch{res.status(500).json({error:'No se pudo consultar el estado de los dispositivos'});}
+  });
+  app.get('/api/client/history',requireLogin,requireClient,async(req,res)=>{
+    try{
+      const args=[req.session.user.client_id];
+      let extra='';
+      if(req.query.totemId!==undefined){const id=Number(req.query.totemId);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:'Identificador no válido'});if(!await getTotemForUser(req,id))return res.status(404).json({error:'No encontrado'});args.push(id);extra=' AND t.id=$2';}
+      const {rows}=await pool.query("SELECT a.at,t.id AS totem_id,t.name AS device,a.action,a.ok FROM ops_audit a JOIN totems t ON a.totem_id=t.id JOIN users u ON a.user_id=u.id WHERE t.owner_client_id=$1 AND u.client_id=$1 AND u.role='client' AND a.action IN ('reiniciar_totem','apagar_totem','reiniciar_chrome','ver_estado')"+extra+" ORDER BY a.id DESC LIMIT 100",args);
+      res.json(rows.map(r=>({...r,label:ACCIONES[r.action]?.label||'Operación'})));
+    }catch{res.status(500).json({error:'No se pudo consultar el historial'});}
+  });
   app.get('/api/ops/history',requireOperator,async(req,res)=>{
     try{
       const args=[];

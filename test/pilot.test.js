@@ -31,6 +31,10 @@ test('Piloto aislado: login, admin, origin y túnel SSH a RFB de prueba', {timeo
  const ssh=new Server({hostKeys:[fs.readFileSync(key)]},client=>{
    client.on('authentication',ctx=>ctx.method==='password' && ctx.username==='fixture' && ctx.password===fakePassword ? ctx.accept() : ctx.reject(['password']));
    client.on('error',()=>{});
+   client.on('session',(accept)=>{const session=accept();session.on('exec',(accept,reject,info)=>{
+     if(info.command!=='echo %COMPUTERNAME% && date /t && time /t')return reject();
+     const stream=accept();stream.write('Fixture machine status');stream.exit(0);stream.end();
+   });});
    client.on('tcpip',(accept,reject,info)=>{
      if(info.destIP!=='127.0.0.1'||info.destPort!==5900)return reject();
      forwards++;
@@ -89,6 +93,15 @@ test('Piloto aislado: login, admin, origin y túnel SSH a RFB de prueba', {timeo
  r=await api('POST','/api/admin/users',{username:'fixture-tech',password:'fixture-tech-password',display_name:'Fixture Technician',role:'technician'},admin);assert.equal(r.status,200);const techId=(await r.json()).id;
  r=await api('PUT','/api/admin/totems/'+id,{name:'Fixture',zerotier_ip:'127.0.0.1',ssh_user:'fixture',ssh_port:port,zt_network_id:'0000000000000000',owner_client_id:clientId,technician_id:techId},admin);assert.equal(r.status,200);
  r=await api('GET','/api/totems',null,user);const own=await r.json();assert.equal(own.length,1);assert.equal(own[0].id,id);assert.ok(!JSON.stringify(own).includes(fakePassword));
+ r=await api('GET','/api/client/overview',null,user);assert.equal(r.status,200);const clientOverview=await r.json();assert.equal(clientOverview.devices.length,1);assert.equal(clientOverview.devices[0].id,id);assert.deepEqual(Object.keys(clientOverview.devices[0]).sort(),['application','checkedAt','connected','id','lastSeen','location','metrics','name','state']);assert.doesNotMatch(JSON.stringify(clientOverview),/127\.0\.0\.1|ssh_password|ssh_user|fixture-only/);
+ assert.equal((await (await api('GET','/api/client/overview',null,other)).json()).devices.length,0);
+ assert.equal((await api('GET','/api/client/overview',null,admin)).status,403);
+ assert.equal((await api('GET','/api/client/history?totemId='+id,null,other)).status,404);
+ assert.equal((await api('GET','/api/client/history',null,admin)).status,403);
+ assert.deepEqual(await (await api('GET','/api/client/history?totemId='+id,null,user)).json(),[]);
+ r=await api('POST','/api/totems/'+id+'/accion',{accion:'ver_estado',confirmed:true},user);assert.equal(r.status,200);assert.equal((await r.json()).ok,true);
+ const ownHistory=await (await api('GET','/api/client/history?totemId='+id,null,user)).json();assert.equal(ownHistory.length,1);assert.equal(ownHistory[0].action,'ver_estado');assert.equal(ownHistory[0].ok,true);assert.doesNotMatch(JSON.stringify(ownHistory),/fixture-client|fixture-only/);
+ assert.equal((await (await api('GET','/api/client/history',null,second)).json()).length,1);assert.deepEqual(await (await api('GET','/api/client/history',null,other)).json(),[]);
  assert.equal((await api('GET','/api/ops/overview',null,user)).status,403);
  assert.equal((await api('GET','/api/admin/clients',null,user)).status,403);
  assert.equal((await api('GET','/api/admin/users',null,user)).status,403);
