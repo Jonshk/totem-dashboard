@@ -2,6 +2,7 @@
 
 const net = require('node:net');
 const { Client } = require('ssh2');
+const {connectionError,exitMessage}=require('./ssh-diagnostics');
 const intervalMs = 45000, cacheMs = 15000, retryMs = 5 * 60000;
 
 const powershell = `$ErrorActionPreference='SilentlyContinue'
@@ -66,7 +67,7 @@ function readWindows(config) {
       error?reject(error):resolve(result);
     };
     const timer=setTimeout(()=>finish(new Error('Tiempo agotado')),12000);
-    client.on('error',()=>finish(new Error('SSH no verificado o autenticación fallida')));
+    client.on('error',e=>finish(new Error(connectionError(e))));
     client.on('close',()=>finish(new Error('SSH cerrado')));
     client.once('ready',()=>{
       client.exec(command,(err,s)=>{
@@ -77,12 +78,12 @@ function readWindows(config) {
         s.on('data',b=>{ output+=b.toString(); if(output.length>32768) finish(new Error('Respuesta demasiado grande')); });
         s.stderr.on('data',()=>{});
         s.on('close',code=>{
-          if(code!==0)return finish(new Error('Consulta no disponible'));
+          if(code!==0)return finish(new Error(exitMessage(code)));
           try{finish(null,parseMetrics(output));}catch{finish(new Error('Respuesta de Windows no válida'));}
         });
       });
     });
-    try { client.connect({...config,tryKeyboard:false,readyTimeout:7000}); } catch {finish(new Error('SSH no disponible'));}
+    try { client.connect({...config,tryKeyboard:false,readyTimeout:7000}); } catch(e) {finish(new Error(connectionError(e)));}
   });
 }
 const emptyMetrics=()=>({cpuPct:null,ramPct:null,diskFreePct:null,diskFreeGB:null,temperatureC:null,temperatureSource:null,uptimeSeconds:null,lastBoot:null});
@@ -130,10 +131,10 @@ function createMonitor({pool,sshOptions,tcp=tcpProbe,read=readWindows,now=Date.n
           const h=await read(opts);
           Object.assign(s,h);
           s.ssh.status='online'; s.lastSeen=s.checkedAt; nextTry.delete(k);
-        } catch { nextTry.set(k,ms+retryMs); }
+        } catch(e) { nextTry.set(k,ms+retryMs); s.ssh.error=/^(Windows |La huella |No hay una huella |No se pudo leer |La contraseña |Tiempo |La conexión |No se pudo establecer |Respuesta de Windows |Consulta |SSH cerrado)/.test(e.message)?e.message:connectionError(e); }
       }
       // Successful TCP but failed/blocked authentication is unknown, not offline.
-      if(s.ssh.status==='unknown') s.ssh.retryAfter=new Date(nextTry.get(k)||ms).toISOString();
+      if(s.ssh.status==='unknown'){s.ssh.retryAfter=new Date(nextTry.get(k)||ms).toISOString();s.ssh.error=s.ssh.error||prev.ssh?.error||'Esperando la comprobación de SSH.';}
     }
     if(!s.maintenance) {
       for(const path of ['ssh','sshd','vnc','chrome','zerotier']) {

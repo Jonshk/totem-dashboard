@@ -64,3 +64,11 @@ test('cache throttles duplicate reads and disabled monitor never probes',async()
   const m=createMonitor({pool:{query:async()=>({rows:[t1]})},enabled:false,sshOptions:async()=>{throw Error('must not call');},tcp:async()=>{throw Error('must not call');}});
   assert.equal(await m.refresh(),false);assert.equal((await m.overview(admin)).summary.unknown,1);m.stop();
 });
+test('reachable SSH with failed Windows command exposes safe diagnostics during backoff',async()=>{
+ const {monitor,advance}=fixture({list:[t1],read:async()=>{throw Error('Windows ejecutó el comando, pero devolvió el código de salida 1.')}});
+ try{
+  await monitor.refresh();let d=monitor.getSnapshot(t1);
+  assert.equal(d.ssh.tcp,'online');assert.equal(d.ssh.status,'unknown');assert.match(d.ssh.error,/código de salida 1/);
+  advance(60000);await monitor.refresh();d=monitor.getSnapshot(t1);assert.match(d.ssh.error,/código de salida 1/);
+ }finally{monitor.stop();}
+});

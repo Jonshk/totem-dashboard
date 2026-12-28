@@ -36,7 +36,10 @@
   const $=id=>document.getElementById(id);
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=String(txt);return n};
   const btn=(txt,fn,cls='secondary')=>{const n=el('button',cls,txt);n.type='button';n.onclick=fn;return n};
-  let me=null, devices=[], actions=[], selected=new Set(), activeId=null, polling=false, busy=false, historyVersion=0, confirmResolve=null, adminReady=false;
+  let me=null, devices=[], actions=[], selected=new Set(), activeId=null, polling=false, busy=false, historyVersion=0, confirmResolve=null, adminReady=false, expandedId=null;
+  const actionStates=new Map(), inlineResults=new Map();
+  const actionState=(id,key)=>actionStates.get(id)?.get(key)||'';
+  function setActionState(id,key,status){if(!actionStates.has(id))actionStates.set(id,new Map());actionStates.get(id).set(key,status);}
   function show(id,msg,err=false) {const n=$(id);n.hidden=!msg;n.textContent=msg||'';n.classList.toggle('error',err);}
   async function api(url,body) {
     const r=await fetch(url,{headers:body===undefined?{}:{'Content-Type':'application/json'},method:body===undefined?'GET':'POST',...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store',credentials:'same-origin'});
@@ -53,22 +56,38 @@
     return box;
   }
   function services(d) {const n=el('div','services');n.append(badge(d.ssh,'SSH'),badge(d.vnc,'VNC'),badge(d.chrome,'Chrome'),badge(d.zerotier,'ZeroTier'));return n;}
+  function toggleDevice(id){expandedId=expandedId===id?null:id;renderDevices();const toggle=$('devices').querySelector('[data-toggle-id="'+CSS.escape(id)+'"]');toggle?.focus({preventScroll:true});}
   function card(d) {
-    const id=String(d.id),box=el('article','device'+(selected.has(id)?' selected':''));
-    const head=el('div','device-head'),check=el('input');check.type='checkbox';check.checked=selected.has(id);check.setAttribute('aria-label','Seleccionar '+(d.name||id));check.onchange=()=>{check.checked?selected.add(id):selected.delete(id);box.classList.toggle('selected',check.checked);syncSelection();};
-    const identity=el('div','identity');identity.append(el('h3','',d.name||'Tótem '+id),el('p','',d.location||'Sin ubicación'));
-    head.append(check,identity,badge(deviceState(d)));box.append(head,el('div','device-meta',[d.ip||'Sin IP',d.client,d.network].filter(Boolean).join(' · ')),services(d),metrics(d));
-    const bottom=el('div','device-bottom');bottom.append(el('small','', 'Comprobado: '+date(d.checkedAt)),btn('Ver detalle →',()=>openDetail(id)));box.append(bottom);return box;
+    const id=String(d.id),open=expandedId===id,box=el('article','device-entry'+(selected.has(id)?' selected':'')+(open?' expanded':''));
+    const row=el('div','device-row'),check=el('input');check.type='checkbox';check.checked=selected.has(id);check.setAttribute('aria-label','Seleccionar '+(d.name||id));check.onchange=()=>{check.checked?selected.add(id):selected.delete(id);box.classList.toggle('selected',check.checked);syncSelection();};
+    const identity=btn('',()=>toggleDevice(id),'device-toggle');identity.dataset.toggleId=id;identity.setAttribute('aria-expanded',String(open));identity.setAttribute('aria-controls','actions-'+id);
+    const icon=el('span','device-icon');icon.setAttribute('aria-hidden','true');icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>';
+    const label=el('span','device-name');label.append(el('strong','',d.name||'Tótem '+id),el('small','',[d.ip||'Sin IP',d.location,d.client,d.network].filter(Boolean).join(' · ')));
+    identity.append(icon,label);row.append(check,identity,badge(deviceState(d)),el('small','device-checked','Comprobado: '+date(d.checkedAt)),btn('Ver detalle →',()=>openDetail(id)),btn(open?'⌃':'⌄',()=>toggleDevice(id),'secondary device-chevron'));
+    row.lastChild.setAttribute('aria-label',open?'Ocultar acciones':'Mostrar acciones');row.lastChild.setAttribute('aria-expanded',String(open));
+    row.addEventListener('click',e=>{if(!e.target.closest('button,input'))toggleDevice(id);});box.append(row);
+    const panel=el('div','device-action-panel');panel.id='actions-'+id;panel.hidden=!open;
+    if(open){
+      const grid=el('div','action-grid');
+      const available=window.GTotemsActions.ordered([{key:'remoto',label:'Abrir control remoto'},...actions]);
+      for(const a of available){
+        const tile=window.GTotemsActions.tile(a,()=>{if(a.key==='remoto')openDetail(id,true);else bulk([id],a.key,'inline');},actionState(id,a.key),busy&&a.key!=='remoto');
+        tile.dataset.actionKey=a.key;grid.append(tile);
+      }
+      panel.append(grid);
+      const result=inlineResults.get(id);if(result){const output=el('div','notice inline-result'+(result.error?' error':''),result.message);output.setAttribute('role','status');panel.append(output);}
+    }
+    box.append(panel);return box;
   }
   function visible(){return devices.filter(d=>matches(d,$('search').value,$('status-filter').value));}
-  function syncSelection(){const v=visible();$('selected-count').textContent=selected.size+' seleccionados';$('select-visible').checked=v.length>0&&v.every(d=>selected.has(String(d.id)));$('select-visible').indeterminate=!$('select-visible').checked&&v.some(d=>selected.has(String(d.id)));$('execute-bulk').disabled=busy||!selected.size||selected.size>10||!$('actions').value;$('selected-count').textContent=selected.size+' seleccionados'+(selected.size>10?' · Máximo 10 por operación':'');}
+  function syncSelection(){const v=visible();$('devices').querySelectorAll('[data-action-key]').forEach(b=>b.disabled=busy&&b.dataset.actionKey!=='remoto');$('selected-count').textContent=selected.size+' seleccionados';$('select-visible').checked=v.length>0&&v.every(d=>selected.has(String(d.id)));$('select-visible').indeterminate=!$('select-visible').checked&&v.some(d=>selected.has(String(d.id)));$('execute-bulk').disabled=busy||!selected.size||selected.size>10||!$('actions').value;$('selected-count').textContent=selected.size+' seleccionados'+(selected.size>10?' · Máximo 10 por operación':'');}
   function renderDevices() {
-    const v=visible(), list=$('devices');list.replaceChildren();$('visible-count').textContent=v.length+' / '+devices.length;
+    const v=visible(), list=$('devices');const focused=document.activeElement?.dataset?.toggleId;list.replaceChildren();$('visible-count').textContent=v.length+' / '+devices.length;
     for(const [name,items] of grouped(v,$('group-filter').value)){
       const wrap=el('section','group'),h=el('h3','',name);h.append(el('span','',items.length+' equipos'));const cards=el('div','cards');items.forEach(d=>cards.append(card(d)));wrap.append(h,cards);list.append(wrap);
     }
     if(!v.length){const empty=el('div','empty',devices.length?'No hay dispositivos que coincidan.':me?.role==='admin'?'Todavía no hay tótems registrados. Añade una red y tu primer equipo.':'No hay dispositivos asignados.');list.append(empty);}
-    syncSelection();
+    syncSelection();if(focused)list.querySelector('[data-toggle-id="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
   }
   function alertText(a){if(typeof a==='string')return a;return a?.message||a?.label||a?.type||a?.code||'Alerta sin descripción';}
   function renderAlerts(alerts) {
@@ -79,25 +98,26 @@
   async function loadOverview() {
     if(polling)return;polling=true;
     try{const data=await api('/api/ops/overview');if(!Array.isArray(data.devices))throw Error('Datos de dispositivos no válidos.');
-      devices=data.devices;selected=new Set([...selected].filter(id=>devices.some(d=>String(d.id)===id)));
+      devices=data.devices;if(expandedId&&!devices.some(d=>String(d.id)===expandedId))expandedId=null;selected=new Set([...selected].filter(id=>devices.some(d=>String(d.id)===id)));
       for(const field of ['total','online','offline','maintenance','unknown'])$(field).textContent=data.summary?.[field]??'—';
       renderDevices();renderAlerts(Array.isArray(data.alerts)?data.alerts:[]);$('last-refresh').textContent='Panel actualizado '+new Date().toLocaleTimeString('es-ES')+' (ver hora de cada equipo)';show('error','');
       if(activeId){const detail=devices.find(d=>String(d.id)===activeId);if(!detail)$('detail').close();else{const info=$('detail-info');if(info)renderDetailInfo(detail,info);}}
     }catch(e){show('error','No se pudo actualizar: '+e.message,true);$('last-refresh').textContent='Error de actualización; los datos pueden estar desfasados.'}finally{polling=false;}
   }
-  async function loadActions(){try{const data=await api('/api/ops/actions');if(!Array.isArray(data))throw Error('Lista no válida.');actions=data.filter(a=>!a.admin_only||me.role==='admin');$('actions').replaceChildren(el('option','','Elegir acción'));$('actions').firstChild.value='';for(const a of actions){const n=el('option','',a.label||a.key);n.value=a.key;$('actions').append(n)}syncSelection();}catch(e){show('result','No se pudieron cargar las acciones: '+e.message,true);}}
+  async function loadActions(){try{const data=await api('/api/ops/actions');if(!Array.isArray(data))throw Error('Lista no válida.');actions=data.filter(a=>!a.admin_only||me.role==='admin');$('actions').replaceChildren(el('option','','Elegir acción'));$('actions').firstChild.value='';for(const a of actions){const n=el('option','',a.label||a.key);n.value=a.key;$('actions').append(n)}renderDevices();}catch(e){show('result','No se pudieron cargar las acciones: '+e.message,true);}}
   function ask(message){return new Promise(resolve=>{if(confirmResolve){resolve(false);return;}confirmResolve=resolve;$('confirm-text').textContent=message;$('confirm-dialog').showModal();});}
   function resolveConfirm(v){const resolve=confirmResolve;confirmResolve=null;if($('confirm-dialog').open)$('confirm-dialog').close();resolve?.(v);}
   async function bulk(ids,key,target='result') {
     if(busy||!ids.length||ids.length>10)return;const action=actions.find(a=>a.key===key);if(!action)return;
     const names=ids.map(id=>devices.find(d=>String(d.id)===id)?.name||id).join(', ');
     if(!await ask('Ejecutar «'+action.label+'» en '+ids.length+' dispositivo(s): '+names+'.'+(action.destructive?' Esta operación puede interrumpir su funcionamiento.':'')))return;
-    if(busy)return;busy=true;syncSelection();show(target,'Ejecutando…');
+    if(busy)return;busy=true;for(const id of ids){setActionState(id,key,'pending');inlineResults.set(id,{message:'Ejecutando '+action.label+'…',error:false});}renderDevices();if(target!=='inline')show(target,'Ejecutando…');
     try{const data=await api('/api/ops/bulk',{ids,action:key,confirmed:true});if(!Array.isArray(data.results))throw Error('Respuesta sin resultados.');
-      const lines=data.results.map(r=>(r.ok?'✓ ':'✕ ')+(devices.find(d=>String(d.id)===String(r.id))?.name||r.id)+': '+(r.ok?(r.output||'Completado'):(r.error||'Error')));
-      show(target,lines.join('\n')||'Sin resultados',data.results.some(r=>!r.ok));
+      const lines=data.results.map(r=>(r.ok?'✓ ':'✕ ')+(devices.find(d=>String(d.id)===String(r.id))?.name||r.id)+': '+(r.ok?(r.output||'Completado'):[r.error||'Error',r.detail].filter(Boolean).join('\n')));
+      for(const id of ids){const r=data.results.find(x=>String(x.id)===id);setActionState(id,key,r?.ok?'ok':'fail');inlineResults.set(id,{message:r?(r.ok?'✓ '+(r.output||'Completado'):'✕ '+[r.error||'Error',r.detail].filter(Boolean).join('\n')):'Sin resultado',error:!r?.ok});}
+      if(target!=='inline')show(target,lines.join('\n')||'Sin resultados',data.results.some(r=>!r.ok));renderDevices();
       if(activeId)loadHistory('detail-history',activeId);await loadOverview();
-    }catch(e){show(target,'No se pudo ejecutar: '+e.message,true);}finally{busy=false;syncSelection();}
+    }catch(e){for(const id of ids){setActionState(id,key,'fail');inlineResults.set(id,{message:'No se pudo ejecutar: '+e.message,error:true});}if(target!=='inline')show(target,'No se pudo ejecutar: '+e.message,true);}finally{busy=false;renderDevices();}
   }
   async function loadHistory(container,id){
     const box=$(container);box.replaceChildren(el('p','','Cargando historial…'));const marker=++historyVersion;box.dataset.request=String(marker);
@@ -109,8 +129,8 @@
   function openRemote(id){
     const url='/remote.html?id='+encodeURIComponent(id);$('remote-new').href=url;const frame=el('iframe');frame.title='Control remoto del tótem';frame.src=url;frame.setAttribute('allowfullscreen','');$('remote-frame').replaceChildren(frame);$('remote-panel').hidden=false;
   }
-  function openDetail(id){const d=devices.find(x=>String(x.id)===id);if(!d)return;activeId=id;$('detail-title').textContent=d.name||'Tótem '+id;$('detail-sub').textContent=[d.ip,d.client,d.location,d.network].filter(Boolean).join(' · ');show('detail-error','');$('remote-frame').replaceChildren();$('remote-panel').hidden=true;renderDetail(d);$('detail').showModal();loadHistory('detail-history',id);}
-  function renderDetailInfo(d,info){info.replaceChildren(badge(deviceState(d)),services(d),metrics(d,true),el('p','','Última respuesta: '+date(d.lastSeen)+' · Última comprobación: '+date(d.checkedAt)));if(Array.isArray(d.alerts))for(const a of d.alerts)info.append(el('div','alert',alertText(a)));}
+  function openDetail(id,remote=false){const d=devices.find(x=>String(x.id)===id);if(!d)return;activeId=id;$('detail-title').textContent=d.name||'Tótem '+id;$('detail-sub').textContent=[d.ip,d.client,d.location,d.network].filter(Boolean).join(' · ');show('detail-error','');$('remote-frame').replaceChildren();$('remote-panel').hidden=true;renderDetail(d);$('detail').showModal();loadHistory('detail-history',id);if(remote)openRemote(id);}
+  function renderDetailInfo(d,info){info.replaceChildren(badge(deviceState(d)),services(d),metrics(d,true),el('p','','Última respuesta: '+date(d.lastSeen)+' · Última comprobación: '+date(d.checkedAt)));if(d.ssh?.error)info.append(el('div','notice error','SSH: '+d.ssh.error+(d.ssh.retryAfter?' · Próxima comprobación: '+date(d.ssh.retryAfter):'')));if(Array.isArray(d.alerts))for(const a of d.alerts)info.append(el('div','alert',alertText(a)));}
   function renderDetail(d) {
     const id=String(d.id),body=$('detail-body');body.replaceChildren();const info=el('div');info.id='detail-info';renderDetailInfo(d,info);body.append(info);
     const controls=el('div','detail-actions');controls.append(btn('🖥 Abrir control remoto',()=>openRemote(id),''));

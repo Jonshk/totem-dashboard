@@ -59,3 +59,21 @@ test('install passwords validated, admin only, fixed safe installer, no return o
  assert.equal((await g.request('POST',path,body,{id:'1'})).status,409);
  assert.throws(()=>installCommand('bad','also bad'));
 });
+test('failed remote commands return exit code and sanitized stderr, not generic error',async()=>{
+ const f=fixture('admin',{result:{code:1,stdout:'SSHsecret',stderr:'powershell.exe: command not found'}});
+ const r=await f.request('POST','/api/ops/bulk',{ids:[1],action:'ver_estado'});
+ assert.equal(r.json.results[0].exitCode,1);
+ assert.match(r.json.results[0].error,/código de salida 1/);
+ assert.match(r.json.results[0].detail,/command not found/);
+ assert.doesNotMatch(JSON.stringify(r),/SSHsecret/);
+ assert.doesNotMatch(JSON.stringify(f.events),/command not found/);
+ const n=fixture('admin',{result:{code:null,stdout:''}});
+ assert.match((await n.request('POST','/api/ops/bulk',{ids:[1],action:'ver_estado'})).json.results[0].error,/sin devolver un código/);
+});
+test('SSH connection failure categories do not expose raw credentials',()=>{
+ const {connectionError,cleanOutput}=require('../ssh-diagnostics');
+ assert.match(connectionError(new Error('Huella SSH no verificada en known_hosts')),/known_hosts/);
+ assert.match(connectionError(Object.assign(new Error('secret'),{level:'client-authentication'})),/rechazó la autenticación/);
+ assert.doesNotMatch(connectionError(new Error('secret')),/secret/);
+ assert.equal(cleanOutput('password: secret\nOutput secret',['secret']),'password: [oculto]\nOutput [oculto]');
+});

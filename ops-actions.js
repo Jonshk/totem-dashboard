@@ -1,5 +1,6 @@
 'use strict';
 const {NodeSSH}=require('node-ssh');
+const {connectionError,exitMessage,cleanOutput}=require('./ssh-diagnostics');
 const ps = script => 'powershell.exe -NoProfile -NonInteractive -EncodedCommand '+Buffer.from(script,'utf16le').toString('base64');
 const ACTIONS=Object.freeze({
   ver_estado:{label:'Estado del equipo',cmd:ps("Get-CimInstance Win32_OperatingSystem -ErrorAction Stop | Select-Object CSName,Caption,LastBootUpTime | Format-List"),destructive:false,admin_only:false},
@@ -86,21 +87,21 @@ function installActions({app,pool,requireOperator,requireAdmin,sshOptions,audit,
  const permitted=(u,t)=>u && (u.role==='admin'||(u.role==='technician'&&sameUser(t.technician_id,u.id)));
  async function getTotem(id){return (await pool.query('SELECT * FROM totems WHERE id = $1',[Number(id)])).rows[0];}
  async function execute(t,command,ms=20000) {
-  const ssh=sshFactory();
+  const ssh=sshFactory();let stage='connect';
   try {
    const config=await sshOptions(t);
    if(!config || typeof config.hostVerifier!=='function') throw Error('No host pin');
    await withTimeout(ssh.connect(config),18000);
    if(ssh.connection)ssh.connection.on('error',()=>{});
-   return await withTimeout(ssh.execCommand(command),ms);
-  } finally {try {ssh.dispose();}catch{}}
+   stage='command';
+   const r=await withTimeout(ssh.execCommand(command),ms);
+   const secrets=[config.password,config.passphrase,t.ssh_password,t.ssh_key_passphrase];
+   return {...r,stdout:cleanOutput(r.stdout,secrets),stderr:cleanOutput(r.stderr,secrets)};
+  } catch(e){throw Error(connectionError(e,stage));}
+  finally {try {ssh.dispose();}catch{}}
  }
  async function safeAudit(u,t,action,ok,message){
    await audit({userId:u.id,user:u.username,totemId:t.id,device:t.name,action,ok,message});
- }
- function outputOf(result,t) {
-  const clean=String(result.stdout||'').replace(/[\x00-\x08\x0B-\x1F\x7F]/g,'').slice(0,8000);
-  return t.ssh_password ? clean.split(t.ssh_password).join('[oculto]') : clean;
  }
  app.get('/api/ops/actions',requireOperator,(req,res)=>{
    const u=user(req);
@@ -120,14 +121,15 @@ function installActions({app,pool,requireOperator,requireAdmin,sshOptions,audit,
    totems.forEach(t=>active.add(String(t.id)));
    try {
     const results=await Promise.all(totems.map(async t=>{
-      let ok=false, output='', error=null;
+      let ok=false, output='', error=null, detail='', exitCode=null;
       try {
        const r=await execute(t,a.cmd);
        ok=r.code===0;
-       if(ok)output=outputOf(r,t);else error='La acción no terminó correctamente.';
-      } catch {error='SSH no disponible, identidad no verificada o resultado no confirmado.';}
+       exitCode=r.code??null;
+       if(ok)output=r.stdout;else{error=exitMessage(r.code,r.signal);detail=[r.stderr,r.stdout].filter(Boolean).join('\n').slice(0,8000);}
+      } catch(e) {error=e.message;}
       await safeAudit(u,t,action,ok,error||'Comando aceptado por el equipo.');
-      return {id:t.id,ok,output,error};
+      return {id:t.id,ok,output,error,detail,exitCode};
     }));
     res.json({results});
    } finally {totems.forEach(t=>active.delete(String(t.id)));}
